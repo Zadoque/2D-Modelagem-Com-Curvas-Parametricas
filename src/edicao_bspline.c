@@ -18,6 +18,7 @@ int sincronizar_bspline_topologica(EditorBSpline *ed, int fechado){
     if(resultado != 0){
       return -1;
     }
+    bspline_topologia_liberar(&ed->base_densidade);
     bspline_topologia_liberar(&ed->bspline_topologica);
     ed->bspline_topologica = nova;
     ed->bspline_topologica_inicializada = 1;
@@ -26,6 +27,7 @@ int sincronizar_bspline_topologica(EditorBSpline *ed, int fechado){
   }
   for(int i = 0; i < ed->controles.quantidade_atual; i++){
     if(calcula_distancia(ed->bspline_topologica.controles.data[i], ed->controles.data[i]) > 0){
+      bspline_topologia_liberar(&ed->base_densidade);
       obb_arvore_liberar(&ed->arvore_obb);
       ed->bspline_topologica.controles.data[i] = ed->controles.data[i];
     }
@@ -186,32 +188,93 @@ static int mutar_topologia_bspline(EditorBSpline *ed, const float *nos, int quan
   return resultado;
 }
 
-void normalizar_densidade_bspline(EditorBSpline *ed, int preferir_remocao, int todos_os_spans){
+/* A saída é uma cópia privada. Só se publica após validar o lote inteiro. */
+static int preparar_densidade(EditorBSpline *ed, int posicao, float limiar,
+                              BSplineTopologia *nova, Selecao_curva *selecao){
+  if(bspline_topologia_copiar(&ed->base_densidade, nova)){ return -1; }
+  if(posicao != ed->posicao_base){
+    int remover = posicao < ed->posicao_base;
+    int capacidade = nova->quantidade_nos;
+    float *nos = malloc((size_t)capacidade * sizeof(*nos));
+    if(!nos){ return -1; }
+    int n = remover ?
+      bspline_topologia_candidatos_remocao_todos(nova, limiar, nos, capacidade) :
+      bspline_topologia_candidatos_insercao_todos(nova, limiar, nos, capacidade);
+    int rc = n;
+    if(n > 0){
+      rc = remover ? remover_nos_lyche_morken(nova, nos, n, TOLERANCIA_FORMA_DENSIDADE) :
+                     inserir_nos_oslo(nova, nos, n);
+    }
+    free(nos);
+    if(rc < 0){ return -1; }
+  }
+  if(ed->selecao_bspline_topologica && selecao->seg_curva >= 0){
+    ReferenciaArrastoBSpline ref;
+    if(bspline_topologia_capturar_referencia_arrasto(&ed->bspline_topologica,
+                                                     selecao->u_global, &ref) ||
+       bspline_topologia_remapear_referencia_arrasto(nova, &ref, TOLERANCIA_FORMA_DENSIDADE)){
+      return -1;
+    }
+    selecao->seg_curva = ref.segmento_indice;
+    selecao->t_local = ref.t_local;
+    selecao->u_global = selecao->t = ref.u_global;
+  }
+  return 0;
+}
+
+/* Todas as posições partem da mesma forma até a próxima edição. Assim
+ * voltar ao nível inicial não depende de uma inversão numérica do refino. */
+int editor_selecionar_densidade(EditorBSpline *ed, int posicao){
+  if(!ed || !ed->estado || posicao < 0 || posicao >= DENSIDADE_POSICOES){ return -1; }
+  EstadoAplicacao *estado = ed->estado;
+  if(posicao == estado->posicao_densidade){ return 0; }
+  float limiar = densidade_limiar_por_posicao(posicao);
+  if(estado->curva == MODO_CURVA_BSPLINE && ed->controles.quantidade_atual >= 4){
+    if(sincronizar_bspline_topologica(ed, estado->poligono == MODO_POLIGONO_FECHADO)){
+      return -1;
+    }
+    if(!ed->base_densidade.nos){
+      if(bspline_topologia_copiar(&ed->bspline_topologica, &ed->base_densidade)){ return -1; }
+      ed->posicao_base = estado->posicao_densidade;
+    }
+    BSplineTopologia nova = {0};
+    OBBArvore arvore;
+    obb_arvore_init(&arvore);
+    Selecao_curva selecao = ed->selecao_curva;
+    if(preparar_densidade(ed, posicao, limiar, &nova, &selecao) ||
+       obb_arvore_construir_bspline(&arvore, &nova) ||
+       pontos_reservar(&ed->controles, (size_t)nova.quantidade_controles_base)){
+      bspline_topologia_liberar(&nova);
+      obb_arvore_liberar(&arvore);
+      return -1;
+    }
+    bspline_topologia_liberar(&ed->bspline_topologica);
+    obb_arvore_liberar(&ed->arvore_obb);
+    ed->bspline_topologica = nova;
+    ed->arvore_obb = arvore;
+    ed->selecao_curva = selecao;
+    if(sincronizar_controles_da_bspline(ed)){ return -1; }
+  }
+  estado->posicao_densidade = posicao;
+  estado->limiar_distancia_controles = limiar;
+  ed->revisao_densidade_selecionada = ++estado->revisao_densidade;
+  ed->limiar_densidade_selecionado = limiar;
+  return 0;
+}
+
+void editor_controles_alterados(EditorBSpline *ed){
+  bspline_topologia_liberar(&ed->base_densidade);
   if(ed->estado->curva != MODO_CURVA_BSPLINE ||
      sincronizar_bspline_topologica(ed, ed->estado->poligono == MODO_POLIGONO_FECHADO)){ return; }
-  int capacidade = todos_os_spans ? ed->bspline_topologica.quantidade_nos : 7;
-  float *nos = malloc((size_t)capacidade * sizeof(*nos));
-  if(!nos){ fprintf(stderr, "Sem memória para ajustar densidade.\n"); return; }
-  float limiar = ed->estado->limiar_distancia_controles;
-  int quantidade;
-  if(todos_os_spans){
-    quantidade = preferir_remocao ?
-      bspline_topologia_candidatos_remocao_todos(&ed->bspline_topologica, limiar, nos, capacidade) :
-      bspline_topologia_candidatos_insercao_todos(&ed->bspline_topologica, limiar, nos, capacidade);
-  } else {
-    int ultimo = 0;
-    float a, b;
-    while(!bspline_topologia_obter_span(&ed->bspline_topologica, ultimo, &a, &b, NULL)){ ultimo++; }
-    quantidade = preferir_remocao ?
-      bspline_topologia_candidatos_remocao(&ed->bspline_topologica, ultimo-1, limiar, nos, capacidade) :
-      bspline_topologia_candidatos_insercao(&ed->bspline_topologica, ultimo-1, limiar, nos, capacidade);
-  }
-  if(quantidade < 0 || (quantidade > 0 &&
-      (mutar_topologia_bspline(ed, nos, quantidade, preferir_remocao) < 0 ||
-       sincronizar_controles_da_bspline(ed)))){
+  int ultimo = 0;
+  float a, b, nos[7];
+  while(!bspline_topologia_obter_span(&ed->bspline_topologica, ultimo, &a, &b, NULL)){ ultimo++; }
+  int n = bspline_topologia_candidatos_insercao(&ed->bspline_topologica, ultimo-1,
+                                                 ed->estado->limiar_distancia_controles, nos, 7);
+  if(n < 0 || (n > 0 && (mutar_topologia_bspline(ed, nos, n, 0) < 0 ||
+                         sincronizar_controles_da_bspline(ed)))){
     fprintf(stderr, "Erro ao ajustar densidade.\n");
   }
-  free(nos);
 }
 
 static int atualizar_densidade_bspline_arrastada(EditorBSpline *ed){
@@ -260,6 +323,8 @@ void editor_arrastar(EditorBSpline *ed, ponto mouse){
      atualizar_densidade_bspline_arrastada(ed) < 0 ||
      (ed->modo_anti_autointerferencia && bspline_possui_autointerseccao_local(ed, ed->selecao_curva.seg_curva))){
     if(snapshot_restaurar(ed, &snapshot)){ fprintf(stderr, "Falha ao restaurar edição.\n"); }
+  } else {
+    bspline_topologia_liberar(&ed->base_densidade);
   }
   snapshot_liberar(&snapshot);
 }

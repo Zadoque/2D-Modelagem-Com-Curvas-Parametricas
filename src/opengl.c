@@ -168,6 +168,7 @@ void finalizar_aplicacao(void){
   }
   obb_arvore_liberar(&editor.arvore_obb);
   pontos_free(&g_curva_atual);
+  bspline_topologia_liberar(&editor.base_densidade);
   pontos_free(&editor.controles);
   pontos_free(&controles_shear_iniciais);
 }
@@ -558,7 +559,7 @@ void processar_clique_desenho(int x, int y){
           editor.controles.data[j] = editor.controles.data[j + 1];
         }
         editor.controles.quantidade_atual--;
-        normalizar_densidade_bspline(&editor, 0, 0);
+        editor_controles_alterados(&editor);
         contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
         calcular_centro_medio(&editor.centro, &editor.controles);
         precisa_refazer_curva = 1;
@@ -570,7 +571,7 @@ void processar_clique_desenho(int x, int y){
     break;
   case MODO_CRIAR_PONTO:
     if(pontos_push(&editor.controles, mouse)){ return; }
-    normalizar_densidade_bspline(&editor, 0, 0);
+    editor_controles_alterados(&editor);
     contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
     calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
@@ -812,11 +813,10 @@ int processar_clique_menu(int x, int y){
     int posicao =
         densidade_posicao_por_x(x, seletor_densidade.x, seletor_densidade.largura);
     if(posicao != estado_atual.posicao_densidade){
-      int posicao_anterior = estado_atual.posicao_densidade;
-      estado_atual.posicao_densidade = posicao;
-      estado_atual.limiar_distancia_controles = densidade_limiar_por_posicao(posicao);
-      estado_atual.revisao_densidade++;
-      normalizar_densidade_bspline(&editor, posicao < posicao_anterior, 1);
+      if(editor_selecionar_densidade(&editor, posicao)){
+        fprintf(stderr, "Erro ao ajustar densidade.\n");
+        return 1;
+      }
       calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();

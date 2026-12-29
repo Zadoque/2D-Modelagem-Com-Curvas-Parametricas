@@ -83,6 +83,8 @@ int bspline_topologia_candidatos_remocao(const BSplineTopologia *spline, int spa
                                            spline->controles.data[direita]);
       if(distancia > maior_distancia){ maior_distancia = distancia; }
     }
+    if(spline->fechado && (quantidade >= spline->quantidade_nos - 4 ||
+       !bspline_no_periodico_redundante(spline, indice_no, 1e-3f))){ continue; }
     if((spline->fechado || inicio > spline->nos[spline->grau]) && maior_distancia < limiar){
       quantidade = adicionar_candidato(nos, quantidade, capacidade, inicio);
       if(quantidade < 0){ return -1; }
@@ -119,6 +121,8 @@ static int candidatos_por_distancias(const BSplineTopologia *spline, float limia
     }
     int elegivel = remover ? maior_distancia < limiar : maior_distancia > limiar;
     if(remover){ elegivel = elegivel && (spline->fechado || inicio > spline->nos[spline->grau]); }
+    if(remover && spline->fechado && (quantidade >= spline->quantidade_nos - 4 ||
+       !bspline_no_periodico_redundante(spline, indice_no, 1e-3f))){ continue; }
     if(elegivel){
       float candidato = remover ? inicio : (inicio + fim) * 0.5f;
       quantidade = adicionar_candidato(nos, quantidade, capacidade, candidato);

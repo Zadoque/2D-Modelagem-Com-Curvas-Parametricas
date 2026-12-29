@@ -36,6 +36,18 @@ precisão podem encerrar o refinamento antes da tolerância desejada.
 
 ## Topologia e proteção
 
+O seletor guarda uma cópia da topologia antes da primeira troca de posição.
+Cada nível é calculado a partir dessa mesma referência. Voltar ao nível inicial
+copia os nós e controles guardados, sem resolver outro sistema numérico.
+Uma edição dos controles, um arrasto aceito ou uma mudança de fechamento
+invalida a referência. O editor prepara a nova topologia, remapeia a seleção
+e constrói a árvore antes de publicar a posição do seletor.
+
+Na redução periódica sem referência anterior mais simples, o gerador de
+candidatos inverte localmente a inserção de cada nó simples e verifica
+se os dois lados reproduzem o controle central. O lote preserva pelo menos
+quatro controles e ainda passa pela verificação de forma da reconstrução.
+
 A inserção aberta processa os nós em ordem. A remoção aberta pode aceitar
 parte do lote. Na periódica, cada pedido de remoção precisa encontrar uma
 ocorrência distinta após normalização. A reconstrução periódica resolve um

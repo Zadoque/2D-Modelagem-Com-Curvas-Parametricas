@@ -58,6 +58,7 @@ int bspline_topologia_candidatos_insercao(const BSplineTopologia *spline, int sp
                                           float limiar, float *nos, int capacidade);
 int bspline_topologia_candidatos_insercao_todos(const BSplineTopologia *spline,
                                                 float limiar, float *nos, int capacidade);
+int bspline_no_periodico_redundante(const BSplineTopologia *s, int r, float tolerancia);
 int bspline_topologia_candidatos_remocao(const BSplineTopologia *spline, int span_central,
                                          float limiar, float *nos, int capacidade);
 /* Variante global: percorre todos os spans e calcula cada distância entre

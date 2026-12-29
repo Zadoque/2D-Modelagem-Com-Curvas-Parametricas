@@ -13,6 +13,14 @@ Catmull–Rom e B-splines cúbicas abertas ou periódicas.
 4. Use **Selecionar Curva** e arraste o traço. Ajuste a rigidez para redistribuir o movimento dos controles. A densidade pode inserir ou remover nós da B-spline.
 5. Ative as caixas OBB para examinar a orientação local. O modo de proteção verifica contatos no arrasto da B-spline e pode recusar a ativação se já houver cruzamentos.
 
+### Densidade de controle
+
+As cinco posições usam distâncias de 230, 210, 190, 170 e 150 unidades.
+Ao ir da posição 1 para a 5 e voltar à 1 sem editar a B-spline, o editor
+recupera os controles e os nós originais. Duas posições podem ter a mesma
+contagem se os intervalos que precisam de refinamento forem os mesmos.
+Depois de uma edição, a prioridade é preservar a nova forma.
+
 ## Dependências
 
 - Compilador C99, GNU Make, OpenGL, GLU e FreeGLUT;

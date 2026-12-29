@@ -17,6 +17,9 @@ typedef struct {
   Selecao_curva selecao_curva;
   ponto centro;
   BSplineTopologia bspline_topologica;
+  /* Referência anterior ao refinamento pelo seletor, válida até editar a forma. */
+  BSplineTopologia base_densidade;
+  int posicao_base;
   OBBArvore arvore_obb;
   int bspline_topologica_inicializada;
   int selecao_bspline_topologica;
@@ -25,9 +28,10 @@ typedef struct {
   int modo_anti_autointerferencia;
 } EditorBSpline;
 
+int editor_selecionar_densidade(EditorBSpline *ed, int posicao);
 void editor_arrastar(EditorBSpline *ed, ponto mouse);
 int sincronizar_bspline_topologica(EditorBSpline *ed, int fechado);
 int reconstruir_arvore_obb_bspline(EditorBSpline *ed);
-void normalizar_densidade_bspline(EditorBSpline *ed, int preferir_remocao, int todos_os_spans);
+void editor_controles_alterados(EditorBSpline *ed);
 int editor_proteger(EditorBSpline *ed, int ativo);
 #endif

@@ -27,6 +27,10 @@ Adjacent ranges share a vertex. **Árvore AABB** shows the broader picking
 bounds. Use **Selecionar Curva** to drag the curve and adjust stiffness.
 The density control can change the knot vector. OBBs support contact checks.
 
+Moving the density selector from 1 to 5 and back to 1 restores the original
+knots and controls if the curve was left untouched. Editing the curve
+invalidates that reference so that lowering density preserves your edits.
+
 ## Implementation and limitations
 
 The editor prepares geometry and its picking tree before publishing an update.
