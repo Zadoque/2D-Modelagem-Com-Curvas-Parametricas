@@ -3,6 +3,8 @@
 #include "curvas/utils.h"
 
 #include <math.h>
+#include <limits.h>
+#include <stdint.h>
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
@@ -786,8 +788,12 @@ static int resolver_sistema(float *matriz, float *termos, float *solucao, int or
 static int reconstruir_periodica(BSplineTopologia *spline, const float *nos, int quantidade,
                                  int inserir, float tolerancia){
   int antiga = spline->quantidade_nos;
+  if(quantidade <= 0 || (inserir && quantidade > INT_MAX - antiga)){ return -1; }
   int nova_quantidade = antiga + (inserir ? quantidade : -quantidade);
   if(!spline->fechado || quantidade <= 0 || nova_quantidade < (int)spline->grau + 1){
+    return -1;
+  }
+  if((size_t)nova_quantidade > SIZE_MAX / sizeof(float) / (size_t)nova_quantidade){
     return -1;
   }
   BSplineTopologia nova = {0};
@@ -810,23 +816,25 @@ static int reconstruir_periodica(BSplineTopologia *spline, const float *nos, int
     }
     qsort(nova.nos, (size_t)nova_quantidade, sizeof(*nova.nos), comparar_float);
   } else {
+    /* Cada pedido consome exatamente uma ocorrência, inclusive na costura. */
+    unsigned char *retirar = calloc((size_t)antiga, sizeof(*retirar));
+    if(!retirar){ bspline_topologia_liberar(&nova); return -1; }
+    for(int j = 0; j < quantidade; j++){
+      float u = normalizar_parametro_periodico(spline, nos[j]);
+      int i = 0;
+      while(i < antiga && (retirar[i] || fabsf(spline->nos[i] - u) > 1e-6f)){ i++; }
+      if(i == antiga || !isfinite(u)){
+        free(retirar);
+        bspline_topologia_liberar(&nova);
+        return -1;
+      }
+      retirar[i] = 1;
+    }
     int destino = 0;
     for(int i = 0; i < antiga; i++){
-      int remover = 0;
-      for(int j = 0; j < quantidade; j++){
-        if(fabsf(spline->nos[i] - normalizar_parametro_periodico(spline, nos[j])) <= 1e-6f){
-          remover = 1;
-          break;
-        }
-      }
-      if(!remover){
-        nova.nos[destino++] = spline->nos[i];
-      }
+      if(!retirar[i]){ nova.nos[destino++] = spline->nos[i]; }
     }
-    if(destino != nova_quantidade){
-      bspline_topologia_liberar(&nova);
-      return -1;
-    }
+    free(retirar);
   }
   size_t elementos = (size_t)nova_quantidade * (size_t)nova_quantidade;
   float *matriz = calloc(elementos, sizeof(*matriz));
@@ -899,6 +907,9 @@ static int reconstruir_periodica(BSplineTopologia *spline, const float *nos, int
 int inserir_nos_oslo(BSplineTopologia *spline, const float *nos, int quantidade){
   if(!spline || !nos || quantidade <= 0 || spline->grau != 3){
     return -1;
+  }
+  for(int i = 0; i < quantidade; i++){
+    if(!isfinite(nos[i])){ return -1; }
   }
   if(spline->fechado){
     return reconstruir_periodica(spline, nos, quantidade, 1, 1e-3f);
