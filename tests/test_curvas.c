@@ -152,6 +152,8 @@ static void verificar_rigidez_outras_curvas(void){
                                                  rigido.data[3], 0.2f), alvo) < 1e-4f);
   assert(deslocamento(original.data[3], rigido.data[3]) < deslocamento(original.data[3], livre.data[3]));
 
+  pontos_free(&livre);
+  pontos_free(&rigido);
   copiar_controles(&livre, &original);
   copiar_controles(&rigido, &original);
   alvo = calcular_ponto_catmullrom(original.data[0], original.data[1], original.data[2],
@@ -161,6 +163,8 @@ static void verificar_rigidez_outras_curvas(void){
   arrastar_ponto_catmullrom(&rigido, 0, 0.3f, alvo, 1.0f);
   assert(deslocamento(original.data[0], rigido.data[0]) < deslocamento(original.data[0], livre.data[0]));
 
+  pontos_free(&livre);
+  pontos_free(&rigido);
   copiar_controles(&livre, &original);
   copiar_controles(&rigido, &original);
   alvo = avaliar_hermite_local(original.data[0], original.data[1], original.data[2], original.data[3],

@@ -53,3 +53,16 @@ ambiente Linux compatível, use um compilador auxiliar temporário.
 3. Arrastar uma curva simples com proteção. Verificar que um movimento permitido persiste e que um cruzamento detectado restaura a posição. Tentar ativar proteção em uma curva já cruzada.
 4. Abrir o painel em 800×800 e 1366×768. Conferir margens, botões e texto. Cancelar uma medição e confirmar que os controles da cena não mudaram.
 5. Registrar sistema, compilador, implementação OpenGL, parâmetros, resultado e captura ao reportar uma falha.
+
+## Integração contínua
+
+O [workflow de CI](../.github/workflows/ci.yml) roda nas PRs para `main`,
+nos pushes para `main` e sob demanda. O Linux compila com GCC e Clang
+e executa a suíte, a comparação de densidade e o benchmark de CPU.
+O teste com Xvfb e Mesa verifica se o benchmark gráfico termina e gera
+vértices para 32 controles. A inspeção visual e os cliques continuam manuais.
+
+Para reproduzir os testes com ASan, LSan e UBSan em Linux, execute
+`CC=gcc SANITIZE=1 ASAN_OPTIONS=detect_leaks=1 make test`.
+O Windows usa o terminal MSYS2 UCRT64 para compilar o executável nativo,
+ler a versão e rodar o benchmark de CPU sem abrir uma janela.

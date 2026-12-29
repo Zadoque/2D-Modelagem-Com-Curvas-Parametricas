@@ -80,8 +80,13 @@ Uso direto:
 
 ### Windows e WSL
 
-O script Bash usa GCC e FreeGLUT. Em MSYS2, use o terminal do ambiente que
-contém o compilador e as bibliotecas. Execute `./MakeFile.sh build` e
+No MSYS2, abra o terminal UCRT64 e instale GCC, FreeGLUT e GLEW.
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,freeglut,glew}
+```
+
+Execute `./MakeFile.sh build` e
 `./MakeFile.sh run`. No WSL, prefira o Makefile Linux. A extensão `.exe`
 escolhida pelo script não converte um binário Linux em executável nativo.
 A execução gráfica no Windows ainda requer validação.
