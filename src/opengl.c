@@ -195,6 +195,30 @@ static void iniciar_benchmark_painel(void){
   benchmark_em_execucao = 1;
 }
 
+static double medir_desenho_painel(void){
+  Pontos c = {0};
+  GeometriaCurvas g = {0};
+  BuffersRenderizacao vbo = {0};
+  double ms = -1;
+  if(!benchmark_cena_desenho(benchmark_curva_atual, configuracao_benchmark.quantidade_controles,
+                             &aleatorio_benchmark, &c, &g)){
+    renderizacao_buffers_inicializar(&vbo);
+    if(vbo.disponivel){
+      renderizacao_buffers_atualizar(&vbo, &g, &c);
+      glFinish();
+      double inicio = agora_benchmark_ms();
+      renderizacao_desenhar_buffer(&vbo, vbo.controles, GL_POINTS, c.quantidade_atual);
+      renderizacao_desenhar_buffer(&vbo, vbo.curva, GL_LINE_STRIP, g.vertices.quantidade_atual);
+      glFinish();
+      ms = agora_benchmark_ms() - inicio;
+    }
+  }
+  renderizacao_buffers_liberar(&vbo);
+  geometria_curvas_free(&g);
+  pontos_free(&c);
+  return ms;
+}
+
 static void passo_benchmark_painel(void){
   if(!benchmark_em_execucao){ return; }
   for(int passo = 0; passo < 8 && benchmark_em_execucao; passo++){
@@ -210,10 +234,9 @@ static void passo_benchmark_painel(void){
     TipoBenchmark tipo = (TipoBenchmark)(1u << benchmark_teste_atual);
     ResultadoBenchmarkPainel *resultado = &resultados_benchmark[benchmark_curva_atual][benchmark_teste_atual];
     if(tipo == BENCH_DESENHO){
-      double inicio = agora_benchmark_ms();
-      desenhar_quadro_benchmark_vbo();
+      double ms = medir_desenho_painel();
       if(benchmark_amostra_atual >= configuracao_benchmark.warmup){
-        benchmark_resultado_adicionar(resultado, agora_benchmark_ms() - inicio);
+        benchmark_resultado_adicionar(resultado, ms);
       }
       benchmark_amostra_atual++;
       if(benchmark_amostra_atual >= configuracao_benchmark.warmup + configuracao_benchmark.repeticoes){ benchmark_teste_atual++; benchmark_amostra_atual = 0; }
@@ -236,12 +259,17 @@ static void passo_benchmark_painel(void){
 
 static void desenhar_painel_benchmark(int largura, int altura){
   if(!painel_benchmark_aberto){ return; }
-  glViewport(0, 0, largura, altura); glMatrixMode(GL_PROJECTION); glLoadIdentity(); gluOrtho2D(0, largura, 0, altura); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+  glViewport(0, 0, largura, altura);
+  if(largura < 1020){ largura = 1020; }
+  if(altura < 640){ altura = 640; }
+  glMatrixMode(GL_PROJECTION); glLoadIdentity(); gluOrtho2D(0, largura, 0, altura); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
   int x = largura / 2 - 510, y = altura / 2 - 320;
   retangulo_benchmark(x, y, 1020, 640, 0.06f, 0.07f, 0.10f);
   glColor3f(1, 1, 1); texto_bitmap(x + 25, y + 610, "Benchmark de desempenho");
   glColor3f(0.55f, 0.65f, 0.75f); texto_bitmap(x + 25, y + 588, "Configuracao e resultados progressivos (ms por operacao)");
   char linha[128];
+  snprintf(linha, sizeof(linha), "Semente %u", (unsigned)configuracao_benchmark.semente);
+  texto_bitmap(x + 720, y + 610, linha);
   snprintf(linha, sizeof(linha), "Repeticoes: %d   Warm-up: %d   R: %.2f   Distancia: %d   Raio: %.1f", configuracao_benchmark.repeticoes, configuracao_benchmark.warmup, configuracao_benchmark.rigidez, configuracao_benchmark.posicao_densidade, configuracao_benchmark.raio_arrasto);
   texto_bitmap(x + 25, y + 555, linha);
   snprintf(linha, sizeof(linha), "Pontos de controle: %d", configuracao_benchmark.quantidade_controles);
@@ -1006,6 +1034,8 @@ void display(){
   glMatrixMode(GL_MODELVIEW);
   glLoadIdentity();
 
+  passo_benchmark_painel();
+  glClear(GL_COLOR_BUFFER_BIT);
   // Desenhar eixos
   glColor3f(0.5f, 0.5f, 0.5f);
   glBegin(GL_LINES);
@@ -1040,19 +1070,22 @@ void display(){
   desenhar_botoes_menu();
   desenhar_info();
   desenhar_painel_benchmark(largura_janela, altura_janela);
-  passo_benchmark_painel();
   glutSwapBuffers();
 }
 
 static int processar_clique_painel_benchmark(int x, int y){
   int largura = glutGet(GLUT_WINDOW_WIDTH), altura = glutGet(GLUT_WINDOW_HEIGHT);
+  if(largura <= 0 || altura <= 0){ return 1; }
+  if(largura < 1020){ x = x * 1020 / largura; largura = 1020; }
+  if(altura < 640){ y = y * 640 / altura; altura = 640; }
   int esquerda = largura / 2 - 510, baixo = altura / 2 - 320;
   int local_x = x - esquerda, local_y = (altura - y) - baixo;
   if(local_y >= 25 && local_y <= 60){
     if(local_x >= 780 && local_x <= 880){ if(!benchmark_em_execucao){ iniciar_benchmark_painel(); } return 1; }
     if(local_x >= 895 && local_x <= 995){ painel_benchmark_aberto = 0; benchmark_em_execucao = 0; return 1; }
   }
-  if(local_y >= 520 && local_y <= 542){
+  if(benchmark_em_execucao){ return 1; }
+  if(local_x >= 115 && (local_x-115)%92 < 82 && local_y >= 520 && local_y <= 542){
     int indice = (local_x - 115) / 92;
     if(indice >= 0 && indice < BENCH_CURVAS){ configuracao_benchmark.mascara_curvas ^= 1u << indice; return 1; }
   }
@@ -1068,7 +1101,7 @@ static int processar_clique_painel_benchmark(int x, int y){
     }
     return 1;
   }
-  if(local_y >= 480 && local_y <= 502){
+  if(local_x >= 95 && (local_x-95)%105 < 95 && local_y >= 480 && local_y <= 502){
     int indice = (local_x - 95) / 105;
     if(indice >= 0 && indice < BENCH_TESTES){ configuracao_benchmark.mascara_testes ^= 1u << indice; return 1; }
   }
