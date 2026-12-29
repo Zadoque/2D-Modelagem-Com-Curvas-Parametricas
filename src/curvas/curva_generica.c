@@ -66,7 +66,7 @@ static int consumir_no(size_t *restantes){
   return 1;
 }
 
-static void subdividir_geracao(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
+static int subdividir_geracao(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
                                Pontos *resultado, ponto A, ponto B, float t0, float t1,
                                unsigned profundidade, size_t *nos, int incluir_final){
   float tmid = t0 + (t1 - t0) * 0.5f;
@@ -78,16 +78,16 @@ static void subdividir_geracao(const CurvaCubicaOps *ops, ponto P0, ponto P1, po
               !consumir_no(nos);
   if(parar){
     if(incluir_final && isfinite(B.point[0]) && isfinite(B.point[1])){
-      pontos_push(resultado, B);
+      return pontos_push(resultado, B);
     }
-    return;
+    return 0;
   }
-  subdividir_geracao(ops, P0, P1, P2, P3, resultado, A, M, t0, tmid, profundidade + 1, nos, 1);
-  subdividir_geracao(ops, P0, P1, P2, P3, resultado, M, B, tmid, t1, profundidade + 1, nos,
+  if(subdividir_geracao(ops, P0, P1, P2, P3, resultado, A, M, t0, tmid, profundidade + 1, nos, 1)){ return -1; }
+  return subdividir_geracao(ops, P0, P1, P2, P3, resultado, M, B, tmid, t1, profundidade + 1, nos,
                      incluir_final);
 }
 
-void gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
+int gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
                                  Pontos *resultado, AABB *box, ponto *ponto_final){
   resultado->quantidade_atual = 0;
   ponto A = ops->avaliar(P0, P1, P2, P3, 0.0f);
@@ -101,9 +101,12 @@ void gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, 
   incluir_intervalo_curva_cubica_aabb(&direita, P0, P1, P2, P3, 0.5f, 1, ops->avaliar,
                                       ops->derivar);
   size_t nos = config_atual.max_nos_geracao;
-  pontos_push(resultado, A);
-  subdividir_geracao(ops, P0, P1, P2, P3, resultado, A, M, 0, 0.5f, 0, &nos, 1);
-  subdividir_geracao(ops, P0, P1, P2, P3, resultado, M, B, 0.5f, 1, 0, &nos, 0);
+  if(pontos_push(resultado, A) ||
+     subdividir_geracao(ops, P0, P1, P2, P3, resultado, A, M, 0, 0.5f, 0, &nos, 1) ||
+     subdividir_geracao(ops, P0, P1, P2, P3, resultado, M, B, 0.5f, 1, 0, &nos, 0)){
+    resultado->quantidade_atual = 0;
+    return -1;
+  }
   if(ponto_final){
     *ponto_final = B;
   }
@@ -129,6 +132,7 @@ void gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, 
   box->y_min = fminf(box->y_min, M.point[1]);
   box->x_max = fmaxf(box->x_max, M.point[0]);
   box->y_max = fmaxf(box->y_max, M.point[1]);
+  return 0;
 }
 
 static ResultadoPicking refinar(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,

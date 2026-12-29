@@ -9,7 +9,7 @@
 #include <stdio.h>
 
 typedef ponto (*Avaliador)(ponto, ponto, ponto, ponto, float);
-typedef void (*Gerador)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
+typedef int (*Gerador)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
 
 static ponto avaliar_hermite_local(ponto P0, ponto P1, ponto P2, ponto P3, float t){
   ponto T1, T2;

@@ -20,7 +20,7 @@ void pontos_init(Pontos *v, size_t cap0){
   }
 }
 
-static int pontos_ensure(Pontos *v, size_t needed){
+int pontos_reservar(Pontos *v, size_t needed){
   if(needed <= (size_t)v->quantidade_max){
     return 0;
   }
@@ -47,7 +47,7 @@ static int pontos_ensure(Pontos *v, size_t needed){
 }
 
 int pontos_push(Pontos *v, ponto p){
-  if(!v || v->quantidade_atual < 0 || pontos_ensure(v, (size_t)v->quantidade_atual + 1) != 0){
+  if(!v || v->quantidade_atual < 0 || pontos_reservar(v, (size_t)v->quantidade_atual + 1) != 0){
     return -1;
   }
   v->data[v->quantidade_atual++] = p;

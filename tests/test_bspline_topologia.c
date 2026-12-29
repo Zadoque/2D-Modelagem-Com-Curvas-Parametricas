@@ -312,6 +312,13 @@ int main(void){
                    bspline_topologia_avaliar(&fechada, referencia_fechada.u_global)) < 1e-3f);
   bspline_topologia_liberar(&fechada);
   pontos_free(&controles);
+  Pontos muitos = {0};
+  for(int i = 0; i < 260; i++){ assert(!pontos_push(&muitos, p(i*250.f,0))); }
+  assert(!bspline_topologia_inicializar_uniforme_aberta(&fechada, &muitos, 3));
+  float candidatos_grandes[257];
+  assert(bspline_topologia_candidatos_insercao_todos(&fechada, 150, candidatos_grandes, 257) == 257);
+  bspline_topologia_liberar(&fechada);
+  pontos_free(&muitos);
   puts("test_bspline_topologia: OK");
   return 0;
 }

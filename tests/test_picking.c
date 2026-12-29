@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 typedef ponto (*Eval)(ponto, ponto, ponto, ponto, float);
-typedef void (*Gerar)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
+typedef int (*Gerar)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
 typedef ResultadoPicking (*Picking)(AABBTREE *, Pontos *, ponto, float, float);
 
 static ponto hermite_local(ponto a, ponto b, ponto c, ponto d, float t){

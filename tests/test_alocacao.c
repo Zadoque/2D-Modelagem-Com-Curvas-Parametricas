@@ -1,4 +1,5 @@
 #include "aabb.h"
+#include "curvas/bezier.h"
 #include "pontos.h"
 #include "vetor.h"
 
@@ -53,6 +54,14 @@ int main(void){
   falhar_realloc = 0;
   vec_free(&valores);
 
+  Pontos parcial = {0};
+  ponto fim;
+  falhar_realloc = 1;
+  assert(gerar_curva_bezier(p,p,p,p,&parcial,&box,&fim) == -1);
+  assert(parcial.quantidade_atual == 0);
+  falhar_realloc = 0;
+  assert(!gerar_curva_bezier(p,p,p,p,&parcial,&box,&fim));
+  pontos_free(&parcial);
   puts("test_alocacao: OK");
   return 0;
 }
