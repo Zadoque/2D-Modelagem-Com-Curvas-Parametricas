@@ -19,6 +19,7 @@ typedef struct {
   int fechado;
 } GeometriaCurvas;
 
+int geometria_aabb_visual(const GeometriaCurvas *g, int indice, AABB *box);
 void geometria_curvas_init(GeometriaCurvas *geometria);
 void geometria_curvas_free(GeometriaCurvas *geometria);
 int geometria_curvas_atualizar(GeometriaCurvas *geometria, Pontos *scratch, AABB_vec *boxes,
