@@ -13,6 +13,7 @@ typedef struct {
   int quantidade_nos;
   int capacidade_nos;
   float periodo;
+  int intervalos_simples; /* Atualizado em cada mudança do vetor de nós. */
 } BSplineTopologia;
 
 /* Referência estável de um ponto selecionado durante alterações de topologia.

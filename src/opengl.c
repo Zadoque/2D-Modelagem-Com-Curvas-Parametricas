@@ -2,7 +2,8 @@
 #define GL_GLEXT_PROTOTYPES
 #include "opengl.h"
 #include "obb.h"
-#include "benchmark_painel.h"
+#include "painel_gl.h"
+#include "edicao_bspline.h"
 #include "renderizacao_buffers.h"
 #include <GL/freeglut_std.h>
 #include <GL/gl.h>
@@ -18,51 +19,33 @@
 #define FLT_MAX 99999999.0f
 #endif
 /* Estado privado da interface. */
-static Pontos g_clicks;
 static Pontos g_curva_atual;
 static Selecao selecao_ponto;
-static Selecao_curva selecao_curva;
 static int selecao_poligono;
-static ponto centro;
 static int precisa_refazer_curva;
 static AABB_vec vetor_boxes;
 static AABBTREE *arvore_boxes;
 static GeometriaCurvas geometria_curva, proxima_geometria;
 static AABB_vec proximas_caixas;
-static BSplineTopologia bspline_topologica;
-static OBBArvore arvore_obb;
-static int bspline_topologica_inicializada;
-static int selecao_bspline_topologica;
-static unsigned revisao_densidade_selecionada;
-static float limiar_densidade_selecionado;
 static int interacao_menu;
 static Pontos controles_shear_iniciais;
 static ponto centro_shear_inicial;
 static int shear_arrastando;
 static int eixo_shear;
-static int modo_anti_autointerferencia;
 static int mostrar_pontos_controle = 1;
 static int mostrar_arestas_controle = 1;
 static int mostrar_aabbs = 0;
 static int mostrar_arvore_aabb = 0;
 static int mostrar_obbs = 0;
 static int mostrar_arvore_obb = 0;
-static int painel_benchmark_aberto;
-static int benchmark_em_execucao;
-static ConfiguracaoBenchmark configuracao_benchmark;
-static ResultadoBenchmarkPainel resultados_benchmark[BENCH_CURVAS][BENCH_TESTES];
-static uint32_t aleatorio_benchmark;
-static int benchmark_curva_atual, benchmark_teste_atual, benchmark_amostra_atual;
 static BuffersRenderizacao buffers_renderizacao;
-#define TOLERANCIA_FORMA_DENSIDADE 1e-3f
-#define TOLERANCIA_AUTOINTERFERENCIA 0.05f
+static EditorBSpline editor = {.estado = &estado_atual};
+
+int definir_modo_anti_autointerferencia(int ativo){ return editor_proteger(&editor, ativo); }
 /* Configurações visuais. */
 static float cor_fundo[3] = {0.2f, 0.3f, 0.4f};
 
-static double agora_benchmark_ms(void);
 static void desenhar_quadro_benchmark_vbo(void);
-static void texto_bitmap(int x, int y, const char *texto);
-static void retangulo_benchmark(int x, int y, int largura, int altura, float r, float g, float b);
 
 #define VISUAL_X 15
 #define VISUAL_Y 60
@@ -130,254 +113,12 @@ static void desenhar_painel_visualizacao(int largura_desenho, int altura_janela)
   }
 }
 
-static uint32_t semente_benchmark_clock(void){
-  struct timespec instante;
-  if(clock_gettime(CLOCK_MONOTONIC, &instante) != 0){
-    return UINT32_C(0x6d2b79f5);
-  }
-  uint64_t mistura = (uint64_t)instante.tv_sec * UINT64_C(1000000007) +
-                     (uint64_t)instante.tv_nsec;
-  mistura ^= mistura >> 32;
-  uint32_t semente = (uint32_t)mistura ^ (uint32_t)(mistura >> 16);
-  return semente ? semente : UINT32_C(0x6d2b79f5);
-}
-
-static uint32_t semente_benchmark_teste(uint32_t base, int curva, int teste){
-  uint32_t x = base ^ UINT32_C(0x9e3779b9) * (uint32_t)(1 + curva * BENCH_TESTES + teste);
-  x ^= x >> 16;
-  x *= UINT32_C(0x85ebca6b);
-  x ^= x >> 13;
-  x *= UINT32_C(0xc2b2ae35);
-  x ^= x >> 16;
-  return x ? x : UINT32_C(0x6d2b79f5);
-}
-
-static int benchmark_atalho_contem(int x, int y, int largura_desenho, int altura){
-  return x >= 12 && x <= 142 && y >= 12 && y <= 48 && x < largura_desenho &&
-         y < altura;
-}
-
-static void desenhar_atalho_benchmark(int largura_desenho, int altura){
-  float x = -0.5f * (float)largura_desenho + 12.0f;
-  float y = 0.5f * (float)altura - 48.0f;
-  retangulo_benchmark((int)(x + 0.5f * largura_desenho), (int)(y + 0.5f * altura),
-                      130, 36, 0.12f, 0.28f, 0.45f);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  texto_bitmap((int)(x + 9.0f + 0.5f * largura_desenho),
-               (int)(y + 12.0f + 0.5f * altura), "Benchmark");
-}
-
-static void texto_bitmap(int x, int y, const char *texto){
-  glRasterPos2i(x, y);
-  for(const char *c = texto; *c; c++){ glutBitmapCharacter(GLUT_BITMAP_8_BY_13, *c); }
-}
-
-static void retangulo_benchmark(int x, int y, int largura, int altura, float r, float g, float b){
-  glColor3f(r, g, b);
-  glBegin(GL_QUADS);
-  glVertex2i(x, y); glVertex2i(x + largura, y); glVertex2i(x + largura, y + altura); glVertex2i(x, y + altura);
-  glEnd();
-}
-
-static void botao_ajuste_benchmark(int x, int y, char simbolo){
-  retangulo_benchmark(x, y, 24, 22, 0.16f, 0.35f, 0.52f);
-  glColor3f(1.0f, 1.0f, 1.0f);
-  char texto[2] = {simbolo, '\0'};
-  texto_bitmap(x + 8, y + 6, texto);
-}
-
-static void iniciar_benchmark_painel(void){
-  for(int curva = 0; curva < BENCH_CURVAS; curva++){
-    for(int teste = 0; teste < BENCH_TESTES; teste++){ benchmark_resultado_limpar(&resultados_benchmark[curva][teste]); }
-  }
-  configuracao_benchmark.semente = semente_benchmark_clock();
-  aleatorio_benchmark = configuracao_benchmark.semente;
-  benchmark_curva_atual = benchmark_teste_atual = benchmark_amostra_atual = 0;
-  benchmark_em_execucao = 1;
-}
-
-static double medir_desenho_painel(void){
-  Pontos c = {0};
-  GeometriaCurvas g = {0};
-  BuffersRenderizacao vbo = {0};
-  double ms = -1;
-  if(!benchmark_cena_desenho(benchmark_curva_atual, configuracao_benchmark.quantidade_controles,
-                             &aleatorio_benchmark, &c, &g)){
-    renderizacao_buffers_inicializar(&vbo);
-    if(vbo.disponivel){
-      renderizacao_buffers_atualizar(&vbo, &g, &c);
-      glFinish();
-      double inicio = agora_benchmark_ms();
-      renderizacao_desenhar_buffer(&vbo, vbo.controles, GL_POINTS, c.quantidade_atual);
-      renderizacao_desenhar_buffer(&vbo, vbo.curva, GL_LINE_STRIP, g.vertices.quantidade_atual);
-      glFinish();
-      ms = agora_benchmark_ms() - inicio;
-    }
-  }
-  renderizacao_buffers_liberar(&vbo);
-  geometria_curvas_free(&g);
-  pontos_free(&c);
-  return ms;
-}
-
-static void passo_benchmark_painel(void){
-  if(!benchmark_em_execucao){ return; }
-  for(int passo = 0; passo < 8 && benchmark_em_execucao; passo++){
-    while(benchmark_curva_atual < BENCH_CURVAS && !(configuracao_benchmark.mascara_curvas & (1u << benchmark_curva_atual))){ benchmark_curva_atual++; benchmark_teste_atual = 0; }
-    if(benchmark_curva_atual == BENCH_CURVAS){ benchmark_em_execucao = 0; break; }
-    while(benchmark_teste_atual < BENCH_TESTES && !(configuracao_benchmark.mascara_testes & (1u << benchmark_teste_atual))){ benchmark_teste_atual++; benchmark_amostra_atual = 0; }
-    if(benchmark_teste_atual == BENCH_TESTES){ benchmark_curva_atual++; benchmark_teste_atual = 0; continue; }
-    if(benchmark_amostra_atual == 0){
-      aleatorio_benchmark = semente_benchmark_teste(configuracao_benchmark.semente,
-                                                     benchmark_curva_atual,
-                                                     benchmark_teste_atual);
-    }
-    TipoBenchmark tipo = (TipoBenchmark)(1u << benchmark_teste_atual);
-    ResultadoBenchmarkPainel *resultado = &resultados_benchmark[benchmark_curva_atual][benchmark_teste_atual];
-    if(tipo == BENCH_DESENHO){
-      double ms = medir_desenho_painel();
-      if(benchmark_amostra_atual >= configuracao_benchmark.warmup){
-        benchmark_resultado_adicionar(resultado, ms);
-      }
-      benchmark_amostra_atual++;
-      if(benchmark_amostra_atual >= configuracao_benchmark.warmup + configuracao_benchmark.repeticoes){ benchmark_teste_atual++; benchmark_amostra_atual = 0; }
-      continue;
-    }
-    if(benchmark_amostra_atual >= configuracao_benchmark.warmup){
-      (void)benchmark_painel_amostra_cpu(&configuracao_benchmark, benchmark_curva_atual, tipo,
-                                         &aleatorio_benchmark, resultado);
-    } else {
-      ResultadoBenchmarkPainel descarte;
-      benchmark_resultado_limpar(&descarte);
-      (void)benchmark_painel_amostra_cpu(&configuracao_benchmark, benchmark_curva_atual, tipo,
-                                         &aleatorio_benchmark, &descarte);
-    }
-    benchmark_amostra_atual++;
-    if(benchmark_amostra_atual >= configuracao_benchmark.warmup + configuracao_benchmark.repeticoes){ benchmark_teste_atual++; benchmark_amostra_atual = 0; }
-  }
-  glutPostRedisplay();
-}
-
-static void desenhar_painel_benchmark(int largura, int altura){
-  if(!painel_benchmark_aberto){ return; }
-  glViewport(0, 0, largura, altura);
-  if(largura < 1020){ largura = 1020; }
-  if(altura < 640){ altura = 640; }
-  glMatrixMode(GL_PROJECTION); glLoadIdentity(); gluOrtho2D(0, largura, 0, altura); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-  int x = largura / 2 - 510, y = altura / 2 - 320;
-  retangulo_benchmark(x, y, 1020, 640, 0.06f, 0.07f, 0.10f);
-  glColor3f(1, 1, 1); texto_bitmap(x + 25, y + 610, "Benchmark de desempenho");
-  glColor3f(0.55f, 0.65f, 0.75f); texto_bitmap(x + 25, y + 588, "Configuracao e resultados progressivos (ms por operacao)");
-  char linha[128];
-  snprintf(linha, sizeof(linha), "Semente %u", (unsigned)configuracao_benchmark.semente);
-  texto_bitmap(x + 720, y + 610, linha);
-  snprintf(linha, sizeof(linha), "Repeticoes: %d   Warm-up: %d   R: %.2f   Distancia: %d   Raio: %.1f", configuracao_benchmark.repeticoes, configuracao_benchmark.warmup, configuracao_benchmark.rigidez, configuracao_benchmark.posicao_densidade, configuracao_benchmark.raio_arrasto);
-  texto_bitmap(x + 25, y + 555, linha);
-  snprintf(linha, sizeof(linha), "Pontos de controle: %d", configuracao_benchmark.quantidade_controles);
-  texto_bitmap(x + 25, y + 575, linha);
-  botao_ajuste_benchmark(x + 220, y + 565, '-');
-  botao_ajuste_benchmark(x + 250, y + 565, '+');
-  texto_bitmap(x + 25, y + 535, "Curvas:");
-  static const char *nomes[] = {"Hermite", "Catmull", "B-spline", "Bezier"};
-  for(int curva = 0; curva < BENCH_CURVAS; curva++){
-    int cx = x + 115 + curva * 92;
-    int ativo = configuracao_benchmark.mascara_curvas & (1u << curva);
-    retangulo_benchmark(cx, y + 520, 82, 22, ativo ? 0.18f : 0.12f, ativo ? 0.48f : 0.16f, ativo ? 0.65f : 0.18f);
-    glColor3f(1, 1, 1); texto_bitmap(cx + 6, y + 527, nomes[curva]);
-  }
-  texto_bitmap(x + 25, y + 495, "Testes:");
-  static const char *testes[] = {"Geracao", "Desenho", "Picking", "Arrasto", "Auto"};
-  for(int teste = 0; teste < BENCH_TESTES; teste++){
-    int tx = x + 95 + teste * 105;
-    int ativo = configuracao_benchmark.mascara_testes & (1u << teste);
-    retangulo_benchmark(tx, y + 480, 95, 22, ativo ? 0.18f : 0.12f, ativo ? 0.48f : 0.16f, ativo ? 0.65f : 0.18f);
-    glColor3f(1, 1, 1); texto_bitmap(tx + 5, y + 487, testes[teste]);
-  }
-  texto_bitmap(x + 25, y + 445, "Parametros");
-  snprintf(linha, sizeof(linha), "Repeticoes: %d", configuracao_benchmark.repeticoes);
-  texto_bitmap(x + 25, y + 425, linha);
-  botao_ajuste_benchmark(x + 235, y + 415, '-');
-  botao_ajuste_benchmark(x + 265, y + 415, '+');
-  snprintf(linha, sizeof(linha), "Warm-up: %d", configuracao_benchmark.warmup);
-  texto_bitmap(x + 390, y + 425, linha);
-  botao_ajuste_benchmark(x + 575, y + 415, '-');
-  botao_ajuste_benchmark(x + 605, y + 415, '+');
-  snprintf(linha, sizeof(linha), "Rigidez R: %.2f", configuracao_benchmark.rigidez);
-  texto_bitmap(x + 25, y + 405, linha);
-  botao_ajuste_benchmark(x + 235, y + 395, '-');
-  botao_ajuste_benchmark(x + 265, y + 395, '+');
-  snprintf(linha, sizeof(linha), "Distancia: %d", configuracao_benchmark.posicao_densidade);
-  texto_bitmap(x + 390, y + 405, linha);
-  botao_ajuste_benchmark(x + 575, y + 395, '-');
-  botao_ajuste_benchmark(x + 605, y + 395, '+');
-  snprintf(linha, sizeof(linha), "Raio: %.1f", configuracao_benchmark.raio_arrasto);
-  texto_bitmap(x + 25, y + 385, linha);
-  botao_ajuste_benchmark(x + 235, y + 375, '-');
-  botao_ajuste_benchmark(x + 265, y + 375, '+');
-  texto_bitmap(x + 390, y + 385, "Protecao contra autointerferencia:");
-  retangulo_benchmark(x + 700, y + 375, 95, 22,
-                      configuracao_benchmark.anti_autointerferencia ? 0.20f : 0.30f,
-                      configuracao_benchmark.anti_autointerferencia ? 0.55f : 0.22f,
-                      0.28f);
-  glColor3f(1, 1, 1);
-  texto_bitmap(x + 715, y + 382, configuracao_benchmark.anti_autointerferencia ? "ON" : "OFF");
-  texto_bitmap(x + 25, y + 355, "Resultados por curva (barras normalizadas por teste)");
-  for(int teste = 0; teste < BENCH_TESTES; teste++){
-    snprintf(linha, sizeof(linha), "%s", testes[teste]);
-    glColor3f(0.75f, 0.8f, 0.9f); texto_bitmap(x + 105 + teste * 165, y + 335, linha);
-  }
-  for(int curva = 0; curva < BENCH_CURVAS; curva++){
-    int base_y = y + 300 - curva * 64;
-    glColor3f(1, 1, 1); texto_bitmap(x + 25, base_y + 7, nomes[curva]);
-    for(int teste = 0; teste < BENCH_TESTES; teste++){
-      double media = benchmark_resultado_media(&resultados_benchmark[curva][teste]);
-      int barra = (int)fmin(125.0, media * 35.0);
-      int bx = x + 105 + teste * 165;
-      if(teste == 4 && curva != MODO_CURVA_BSPLINE){
-        glColor3f(0.65f, 0.68f, 0.75f);
-        texto_bitmap(bx, base_y + 3, "N/A");
-        continue;
-      }
-      retangulo_benchmark(bx, base_y, barra, 16, 0.18f, 0.55f, 0.78f);
-      if(teste == 4){
-        snprintf(linha, sizeof(linha), "media %.3f ms N:%d", media,
-                 resultados_benchmark[curva][teste].amostras);
-      } else {
-        snprintf(linha, sizeof(linha), "%.3f ms", media);
-      }
-      glColor3f(1,1,1); texto_bitmap(bx, base_y - 14, linha);
-      if(teste == 3){
-        double amostras = resultados_benchmark[curva][teste].amostras > 0 ?
-                              (double)resultados_benchmark[curva][teste].amostras : 1.0;
-        snprintf(linha, sizeof(linha), "I:%.2f R:%.2f",
-                 resultados_benchmark[curva][teste].insercoes / amostras,
-                 resultados_benchmark[curva][teste].remocoes / amostras);
-        texto_bitmap(bx, base_y - 28, linha);
-        if(curva == MODO_CURVA_BSPLINE && resultados_benchmark[curva][teste].amostras > 0){
-          snprintf(linha, sizeof(linha), "D %.3f/%.3f", resultados_benchmark[curva][teste].soma_insercao_ms / resultados_benchmark[curva][teste].amostras, resultados_benchmark[curva][teste].soma_remocao_ms / resultados_benchmark[curva][teste].amostras);
-          texto_bitmap(bx, base_y - 42, linha);
-        }
-      }
-    }
-  }
-  texto_bitmap(x + 25, y + 55, benchmark_em_execucao ? "Executando... resultados atualizados a cada quadro" : "Pronto");
-  retangulo_benchmark(x + 780, y + 25, 100, 35, 0.2f, 0.65f, 0.25f);
-  retangulo_benchmark(x + 895, y + 25, 100, 35, 0.65f, 0.25f, 0.25f);
-  glColor3f(1,1,1); texto_bitmap(x + 810, y + 38, benchmark_em_execucao ? "Rodando" : "Iniciar"); texto_bitmap(x + 925, y + 38, "Fechar");
-}
-
-static double agora_benchmark_ms(void){
-  struct timespec instante;
-  clock_gettime(CLOCK_MONOTONIC, &instante);
-  return (double)instante.tv_sec * 1000.0 + (double)instante.tv_nsec / 1000000.0;
-}
-
 static void desenhar_quadro_benchmark_vbo(void){
   glClear(GL_COLOR_BUFFER_BIT);
   glColor3f(1.0f, 0.0f, 0.0f);
   glPointSize(8.0f);
   renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.controles, GL_POINTS,
-                               g_clicks.quantidade_atual);
+                               editor.controles.quantidade_atual);
   glColor3f(0.0f, 1.0f, 0.0f);
   glLineWidth(1.0f);
   renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.curva,
@@ -392,26 +133,26 @@ void initGL(){
   glLineWidth(2.0f);
 
   // Inicializar estrutura para curva
-  pontos_init(&g_clicks, 20);
+  pontos_init(&editor.controles, 20);
   pontos_init(&g_curva_atual, 100);
   pontos_init(&controles_shear_iniciais, 20);
-  performance_definir_buffers(&g_clicks, &g_curva_atual);
+  performance_definir_buffers(&editor.controles, &g_curva_atual);
   geometria_curvas_init(&geometria_curva);
-  contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
-  bspline_topologica_inicializada = 0;
-  obb_arvore_init(&arvore_obb);
-  selecao_bspline_topologica = 0;
+  contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
+  editor.bspline_topologica_inicializada = 0;
+  obb_arvore_init(&editor.arvore_obb);
+  editor.selecao_bspline_topologica = 0;
   aabb_vec_init(&vetor_boxes, 20);
   selecao_ponto.selecionado = 0;
   selecao_ponto.indice = 0;
   selecao_poligono = 0;
   shear_arrastando = 0;
   eixo_shear = 0;
-  benchmark_configuracao_padrao(&configuracao_benchmark);
+  painel_inicializar();
   renderizacao_buffers_inicializar(&buffers_renderizacao);
-  centro.point[0] = 0;
-  centro.point[1] = 0;
-  centro.point[2] = 1;
+  editor.centro.point[0] = 0;
+  editor.centro.point[1] = 0;
+  editor.centro.point[2] = 1;
   printf("OpenGL inicializado com sucesso!\n");
 }
 
@@ -422,12 +163,12 @@ void finalizar_aplicacao(void){
   free(proximas_caixas.dados);
   geometria_curvas_free(&proxima_geometria);
   geometria_curvas_free(&geometria_curva);
-  if(bspline_topologica_inicializada){
-    bspline_topologia_liberar(&bspline_topologica);
+  if(editor.bspline_topologica_inicializada){
+    bspline_topologia_liberar(&editor.bspline_topologica);
   }
-  obb_arvore_liberar(&arvore_obb);
+  obb_arvore_liberar(&editor.arvore_obb);
   pontos_free(&g_curva_atual);
-  pontos_free(&g_clicks);
+  pontos_free(&editor.controles);
   pontos_free(&controles_shear_iniciais);
 }
 
@@ -440,7 +181,7 @@ void opengl_benchmark_vbo_executar(int quantidade_controles, int quadros){
     float fracao = (float)i / (float)(quantidade_controles - 1);
     ponto controle = {{-350.0f + 700.0f * fracao,
                        sinf((float)i * 1.6180339f) * 260.0f, 1.0f}};
-    if(pontos_push(&g_clicks, controle) != 0){
+    if(pontos_push(&editor.controles, controle) != 0){
       fprintf(stderr, "Erro ao criar controles para benchmark VBO\n");
       return;
     }
@@ -466,7 +207,7 @@ void opengl_benchmark_vbo_executar(int quantidade_controles, int quadros){
   inicio = agora_benchmark_ms();
   for(int i = 0; i < quadros; i++){
     int indice = quantidade_controles / 2;
-    g_clicks.data[indice].point[1] = sinf((float)i * 0.1f) * 260.0f;
+    editor.controles.data[indice].point[1] = sinf((float)i * 0.1f) * 260.0f;
     precisa_refazer_curva = 1;
     gerar_curva_selecionada();
     desenhar_quadro_benchmark_vbo();
@@ -474,281 +215,35 @@ void opengl_benchmark_vbo_executar(int quantidade_controles, int quadros){
   double completo_ms = (agora_benchmark_ms() - inicio) / (double)quadros;
   printf("[BENCH-VBO] controles=%d | vertices=%d | estatico=%.3f ms (%.1f FPS) | "
          "atualizacao+upload+desenho=%.3f ms (%.1f FPS)\n",
-         g_clicks.quantidade_atual, geometria_curva.vertices.quantidade_atual, desenho_ms,
+         editor.controles.quantidade_atual, geometria_curva.vertices.quantidade_atual, desenho_ms,
          desenho_ms > 0.0 ? 1000.0 / desenho_ms : 0.0, completo_ms,
          completo_ms > 0.0 ? 1000.0 / completo_ms : 0.0);
 }
 
-static int sincronizar_bspline_topologica(int fechado){
-  if(g_clicks.quantidade_atual < 4){
-    return -1;
-  }
-  if(!bspline_topologica_inicializada ||
-     bspline_topologica.fechado != fechado ||
-     bspline_topologica.quantidade_controles_base != g_clicks.quantidade_atual){
-    BSplineTopologia nova = {0};
-    int resultado = fechado ?
-                        bspline_topologia_inicializar_uniforme_fechada(&nova, &g_clicks, 3) :
-                        bspline_topologia_inicializar_uniforme_aberta(&nova, &g_clicks, 3);
-    if(resultado != 0){
-      return -1;
-    }
-    bspline_topologia_liberar(&bspline_topologica);
-    bspline_topologica = nova;
-    bspline_topologica_inicializada = 1;
-    obb_arvore_liberar(&arvore_obb);
-    return 0;
-  }
-  for(int i = 0; i < g_clicks.quantidade_atual; i++){
-    if(calcula_distancia(bspline_topologica.controles.data[i], g_clicks.data[i]) > 0){
-      obb_arvore_liberar(&arvore_obb);
-      bspline_topologica.controles.data[i] = g_clicks.data[i];
-    }
-  }
-  return 0;
-}
-
-static int reconstruir_arvore_obb_bspline(void){
-  if(!bspline_topologica_inicializada){
-    return -1;
-  }
-  return obb_arvore_construir_bspline(&arvore_obb, &bspline_topologica);
-}
-
-static int vizinhos_bspline(int span_central, int segmentos[7]){
-  int quantidade = 0, n = arvore_obb.quantidade_folhas;
-  for(int d = -3; d <= 3 && quantidade < n; d++){
-    int i = span_central + d;
-    if(bspline_topologica.fechado){ i = (i % n + n) % n; }
-    if(i >= 0 && i < n){ segmentos[quantidade++] = i; }
-  }
-  return quantidade;
-}
-
-static int refit_obb_bspline_arrastada(int span_central){
-  int segmentos[7];
-  int quantidade = vizinhos_bspline(span_central, segmentos);
-  return obb_arvore_refit_bspline(&arvore_obb, &bspline_topologica, segmentos, quantidade);
-}
-
-static int sincronizar_controles_da_bspline(void){
-  if(!bspline_topologica_inicializada){
-    return -1;
-  }
-  if(pontos_reservar(&g_clicks, (size_t)bspline_topologica.quantidade_controles_base)){ return -1; }
-  g_clicks.quantidade_atual = 0;
-  for(int i = 0; i < bspline_topologica.quantidade_controles_base; i++){
-    if(pontos_push(&g_clicks, bspline_topologica.controles.data[i]) != 0){
-      return -1;
-    }
-  }
-  contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
-  return 0;
-}
-
-typedef struct {
-  BSplineTopologia spline;
-  Selecao_curva selecao;
-  unsigned revisao_densidade;
-  float limiar_densidade;
-  ponto centro;
-  int valido;
-} SnapshotArrastoBSpline;
-
-static void snapshot_liberar(SnapshotArrastoBSpline *snapshot){
-  if(snapshot->valido){ bspline_topologia_liberar(&snapshot->spline); }
-  *snapshot = (SnapshotArrastoBSpline){0};
-}
-
-static int snapshot_capturar(SnapshotArrastoBSpline *snapshot){
-  *snapshot = (SnapshotArrastoBSpline){0};
-  if(bspline_topologia_copiar(&bspline_topologica, &snapshot->spline) != 0){ return -1; }
-  snapshot->selecao = selecao_curva;
-  snapshot->revisao_densidade = revisao_densidade_selecionada;
-  snapshot->limiar_densidade = limiar_densidade_selecionado;
-  snapshot->centro = centro;
-  snapshot->valido = 1;
-  return 0;
-}
-
-static int snapshot_restaurar(SnapshotArrastoBSpline *snapshot){
-  if(!snapshot->valido){ return -1; }
-  bspline_topologia_liberar(&bspline_topologica);
-  bspline_topologica = snapshot->spline;
-  snapshot->spline = (BSplineTopologia){0};
-  snapshot->valido = 0;
-  selecao_curva = snapshot->selecao;
-  revisao_densidade_selecionada = snapshot->revisao_densidade;
-  limiar_densidade_selecionado = snapshot->limiar_densidade;
-  centro = snapshot->centro;
-  if(reconstruir_arvore_obb_bspline() != 0 || sincronizar_controles_da_bspline() != 0){ return -1; }
-  return 0;
-}
-
-static int bspline_possui_autointerseccao(void){
-  return obb_bspline_autointerseccoes(&arvore_obb, &bspline_topologica,
-                                      TOLERANCIA_AUTOINTERFERENCIA, NULL, 0);
-}
-
-static int bspline_possui_autointerseccao_local(int span_central){
-  int segmentos[7];
-  int quantidade = vizinhos_bspline(span_central, segmentos);
-  return obb_bspline_autointerseccoes_locais(&arvore_obb, &bspline_topologica, segmentos,
-                                              quantidade, TOLERANCIA_AUTOINTERFERENCIA,
-                                              NULL, 0);
-}
-
-int definir_modo_anti_autointerferencia(int ativo){
-  if(!ativo){
-    modo_anti_autointerferencia = 0;
-    estado_atual.anti_autointerferencia = 0;
-    return 0;
-  }
-  if(estado_atual.curva != MODO_CURVA_BSPLINE || !bspline_topologica_inicializada ||
-     arvore_obb.quantidade_folhas <= 0 || bspline_possui_autointerseccao() != 0){
-    modo_anti_autointerferencia = 0;
-    estado_atual.anti_autointerferencia = 0;
-    return -1;
-  }
-  modo_anti_autointerferencia = 1;
-  estado_atual.anti_autointerferencia = 1;
-  return 0;
-}
-
-/* Toda alteração de nós feita pela interface passa por aqui. A referência
- * selecionada é preservada em u_global e só recebe um novo span/t local após
- * a transação de Oslo ou Lyche-Morken ter terminado. */
-static int mutar_topologia_bspline(const float *nos, int quantidade, int remover){
-  SnapshotArrastoBSpline snapshot;
-  if(snapshot_capturar(&snapshot) != 0){
-    return -1;
-  }
-  ReferenciaArrastoBSpline referencia;
-  int possui_referencia = selecao_bspline_topologica && selecao_curva.seg_curva >= 0;
-  if(possui_referencia &&
-     bspline_topologia_capturar_referencia_arrasto(&bspline_topologica,
-                                                   selecao_curva.u_global, &referencia) != 0){
-    snapshot_liberar(&snapshot);
-    return -1;
-  }
-  int resultado = remover ?
-      remover_nos_lyche_morken(&bspline_topologica, nos, quantidade, TOLERANCIA_FORMA_DENSIDADE) :
-      inserir_nos_oslo(&bspline_topologica, nos, quantidade);
-  if(resultado < 0){
-    snapshot_restaurar(&snapshot);
-    snapshot_liberar(&snapshot);
-    return -1;
-  }
-  int alterou = remover ? resultado > 0 : 1;
-  if(alterou && possui_referencia){
-    if(bspline_topologia_remapear_referencia_arrasto(&bspline_topologica, &referencia,
-                                                     TOLERANCIA_FORMA_DENSIDADE) != 0){
-      snapshot_restaurar(&snapshot);
-      snapshot_liberar(&snapshot);
-      return -1;
-    }
-    selecao_curva.u_global = referencia.u_global;
-    selecao_curva.seg_curva = referencia.segmento_indice;
-    selecao_curva.t_local = referencia.t_local;
-  }
-  if(alterou && (pontos_reservar(&g_clicks, (size_t)bspline_topologica.quantidade_controles_base) ||
-                 reconstruir_arvore_obb_bspline() != 0)){
-    snapshot_restaurar(&snapshot);
-    snapshot_liberar(&snapshot);
-    return -1;
-  }
-  snapshot_liberar(&snapshot);
-  return resultado;
-}
-
-static void normalizar_densidade_bspline(int preferir_remocao, int todos_os_spans){
-  if(estado_atual.curva != MODO_CURVA_BSPLINE ||
-     sincronizar_bspline_topologica(estado_atual.poligono == MODO_POLIGONO_FECHADO)){ return; }
-  int capacidade = todos_os_spans ? bspline_topologica.quantidade_nos : 7;
-  float *nos = malloc((size_t)capacidade * sizeof(*nos));
-  if(!nos){ fprintf(stderr, "Sem memória para ajustar densidade.\n"); return; }
-  float limiar = obter_limiar_densidade();
-  int quantidade;
-  if(todos_os_spans){
-    quantidade = preferir_remocao ?
-      bspline_topologia_candidatos_remocao_todos(&bspline_topologica, limiar, nos, capacidade) :
-      bspline_topologia_candidatos_insercao_todos(&bspline_topologica, limiar, nos, capacidade);
-  } else {
-    int ultimo = 0;
-    float a, b;
-    while(!bspline_topologia_obter_span(&bspline_topologica, ultimo, &a, &b, NULL)){ ultimo++; }
-    quantidade = preferir_remocao ?
-      bspline_topologia_candidatos_remocao(&bspline_topologica, ultimo-1, limiar, nos, capacidade) :
-      bspline_topologia_candidatos_insercao(&bspline_topologica, ultimo-1, limiar, nos, capacidade);
-  }
-  if(quantidade < 0 || (quantidade > 0 &&
-      (mutar_topologia_bspline(nos, quantidade, preferir_remocao) < 0 ||
-       sincronizar_controles_da_bspline()))){
-    fprintf(stderr, "Erro ao ajustar densidade.\n");
-  }
-  free(nos);
-}
-
-static int atualizar_densidade_bspline_arrastada(void){
-  float nos[7];
-  float limiar = obter_limiar_densidade();
-  unsigned revisao = obter_revisao_densidade();
-  int alterados;
-
-  if(!bspline_topologica_inicializada){
-    return 0;
-  }
-
-  if(revisao != revisao_densidade_selecionada && limiar > limiar_densidade_selecionado){
-    alterados = bspline_topologia_candidatos_remocao(&bspline_topologica,
-                                                      selecao_curva.seg_curva, limiar, nos, 7);
-    if(alterados > 0){
-      alterados = mutar_topologia_bspline(nos, alterados, 1);
-    }
-  } else {
-    alterados = bspline_topologia_candidatos_insercao(&bspline_topologica,
-                                                       selecao_curva.seg_curva, limiar, nos, 7);
-    if(alterados > 0 && mutar_topologia_bspline(nos, alterados, 0) < 0){
-      return -1;
-    }
-  }
-  revisao_densidade_selecionada = revisao;
-  limiar_densidade_selecionado = limiar;
-  if(alterados < 0){
-    return -1;
-  }
-  if(alterados > 0){
-    if(sincronizar_controles_da_bspline() != 0){
-      return -1;
-    }
-  }
-  return alterados;
-}
-
 static int iniciar_shear(void){
-  if(g_clicks.quantidade_atual < 2){
+  if(editor.controles.quantidade_atual < 2){
     return 0;
   }
-  if(g_clicks.quantidade_atual > controles_shear_iniciais.quantidade_max){
+  if(editor.controles.quantidade_atual > controles_shear_iniciais.quantidade_max){
     pontos_free(&controles_shear_iniciais);
-    pontos_init(&controles_shear_iniciais, (size_t)g_clicks.quantidade_atual);
+    pontos_init(&controles_shear_iniciais, (size_t)editor.controles.quantidade_atual);
   }
-  memcpy(controles_shear_iniciais.data, g_clicks.data,
-         (size_t)g_clicks.quantidade_atual * sizeof(*g_clicks.data));
-  controles_shear_iniciais.quantidade_atual = g_clicks.quantidade_atual;
-  centro_shear_inicial = centro;
+  memcpy(controles_shear_iniciais.data, editor.controles.data,
+         (size_t)editor.controles.quantidade_atual * sizeof(*editor.controles.data));
+  controles_shear_iniciais.quantidade_atual = editor.controles.quantidade_atual;
+  centro_shear_inicial = editor.centro;
   shear_arrastando = 1;
   eixo_shear = 0;
   return 1;
 }
 
 static int restaurar_controles_shear(void){
-  if(!shear_arrastando || controles_shear_iniciais.quantidade_atual != g_clicks.quantidade_atual){
+  if(!shear_arrastando || controles_shear_iniciais.quantidade_atual != editor.controles.quantidade_atual){
     return 0;
   }
-  memcpy(g_clicks.data, controles_shear_iniciais.data,
-         (size_t)g_clicks.quantidade_atual * sizeof(*g_clicks.data));
-  centro = centro_shear_inicial;
+  memcpy(editor.controles.data, controles_shear_iniciais.data,
+         (size_t)editor.controles.quantidade_atual * sizeof(*editor.controles.data));
+  editor.centro = centro_shear_inicial;
   return 1;
 }
 static int profundidade_arvore(AABBTREE *no){
@@ -789,21 +284,10 @@ void desenhar_arvore_aabb(AABBTREE *raiz){
   glLineWidth(1.0f);
 }
 
-static void vertices_obb_render(const OBB *caixa, ponto vertices[4]){
-  static const int sinais[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-  for(int i = 0; i < 4; i++){
-    vertices[i] = caixa->centro;
-    vertices[i].point[0] += sinais[i][0] * caixa->extents[0] * caixa->eixo[0].point[0];
-    vertices[i].point[1] += sinais[i][0] * caixa->extents[0] * caixa->eixo[0].point[1];
-    vertices[i].point[0] += sinais[i][1] * caixa->extents[1] * caixa->eixo[1].point[0];
-    vertices[i].point[1] += sinais[i][1] * caixa->extents[1] * caixa->eixo[1].point[1];
-  }
-}
-
 static void desenhar_obb_caixa(const OBB *caixa, float r, float g, float b){
   if(!caixa){ return; }
   ponto vertices[4];
-  vertices_obb_render(caixa, vertices);
+  vertices_obb(caixa, vertices);
   glColor3f(r, g, b);
   glBegin(GL_LINE_LOOP);
   for(int i = 0; i < 4; i++){ glVertex2f(vertices[i].point[0], vertices[i].point[1]); }
@@ -842,17 +326,17 @@ void gerar_curva_selecionada(){
   performance_iniciar_medicao();
   int fechado = estado_atual.poligono == MODO_POLIGONO_FECHADO;
   int resultado;
-  if(estado_atual.curva == MODO_CURVA_BSPLINE && g_clicks.quantidade_atual >= 4){
-    if(sincronizar_bspline_topologica(fechado)){ return; }
+  if(estado_atual.curva == MODO_CURVA_BSPLINE && editor.controles.quantidade_atual >= 4){
+    if(sincronizar_bspline_topologica(&editor, fechado)){ return; }
     performance_iniciar_geracao_topologica();
     resultado = geometria_curvas_atualizar_bspline_topologica(&proxima_geometria, &proximas_caixas,
-                                                               &bspline_topologica);
+                                                               &editor.bspline_topologica);
     performance_finalizar_geracao_topologica((size_t)proxima_geometria.vertices.quantidade_atual);
-    if(!resultado && !arvore_obb.quantidade_folhas){ resultado = reconstruir_arvore_obb_bspline(); }
+    if(!resultado && !editor.arvore_obb.quantidade_folhas){ resultado = reconstruir_arvore_obb_bspline(&editor); }
   } else {
-    obb_arvore_liberar(&arvore_obb);
+    obb_arvore_liberar(&editor.arvore_obb);
     resultado = geometria_curvas_atualizar(&proxima_geometria, &g_curva_atual, &proximas_caixas,
-                                            &g_clicks, estado_atual.curva, fechado);
+                                            &editor.controles, estado_atual.curva, fechado);
   }
   AABBTREE *nova = resultado ? NULL : aabb_vec_para_arvore(&proximas_caixas);
   if(resultado || (!nova && proximas_caixas.quantidade)){
@@ -867,9 +351,9 @@ void gerar_curva_selecionada(){
   proximas_caixas = antigas;
   aabb_tree_free(arvore_boxes);
   arvore_boxes = nova;
-  contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
-  performance_definir_buffers(&g_clicks, &geometria_curva.vertices);
-  renderizacao_buffers_atualizar(&buffers_renderizacao, &geometria_curva, &g_clicks);
+  contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
+  performance_definir_buffers(&editor.controles, &geometria_curva.vertices);
+  renderizacao_buffers_atualizar(&buffers_renderizacao, &geometria_curva, &editor.controles);
   precisa_refazer_curva = 0;
 }
 void desenhar_aabbs(AABB_vec *v){
@@ -943,23 +427,23 @@ void AlteraTamanhoJanela(int w, int h){
 }
 
 void desenhar_centro_poligono(){
-  if(g_clicks.quantidade_atual < 2){
+  if(editor.controles.quantidade_atual < 2){
     return;
   }
-  // Desenhar cruz no centro
+  // Desenhar cruz no editor.centro
   glColor3f(1.0f, 1.0f, 0.0f); // Magenta
   glLineWidth(2.0f);
 
   glBegin(GL_LINES);
-  glVertex2f(centro.point[0] - 10, centro.point[1]);
-  glVertex2f(centro.point[0] + 10, centro.point[1]);
-  glVertex2f(centro.point[0], centro.point[1] - 10);
-  glVertex2f(centro.point[0], centro.point[1] + 10);
+  glVertex2f(editor.centro.point[0] - 10, editor.centro.point[1]);
+  glVertex2f(editor.centro.point[0] + 10, editor.centro.point[1]);
+  glVertex2f(editor.centro.point[0], editor.centro.point[1] - 10);
+  glVertex2f(editor.centro.point[0], editor.centro.point[1] + 10);
   glEnd();
 
   glPointSize(8.0f);
   glBegin(GL_POINTS);
-  glVertex2f(centro.point[0], centro.point[1]);
+  glVertex2f(editor.centro.point[0], editor.centro.point[1]);
   glEnd();
 }
 
@@ -970,25 +454,25 @@ void desenhar_conteudo_principal(){
     glColor3f(1.0f, 0.0f, 0.0f);
     glPointSize(8.0f);
     renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.controles, GL_POINTS,
-                                 g_clicks.quantidade_atual);
+                                 editor.controles.quantidade_atual);
   }
   if(mostrar_arestas_controle){
     glColor3f(0.0f, 1.0f, 0.0f);
     glLineWidth(0.1f);
     switch(estado_atual.poligono){
     case MODO_POLIGONO_FECHADO:
-      if(g_clicks.quantidade_atual <= 2){
+      if(editor.controles.quantidade_atual <= 2){
         renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.controles,
-                                     GL_LINE_STRIP, g_clicks.quantidade_atual);
+                                     GL_LINE_STRIP, editor.controles.quantidade_atual);
       } else {
         renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.controles,
-                                     GL_LINE_LOOP, g_clicks.quantidade_atual);
+                                     GL_LINE_LOOP, editor.controles.quantidade_atual);
       }
       break;
     case MODO_POLIGONO_ABERTO:
-      if(g_clicks.quantidade_atual >= 2){
+      if(editor.controles.quantidade_atual >= 2){
         renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.controles,
-                                     GL_LINE_STRIP, g_clicks.quantidade_atual);
+                                     GL_LINE_STRIP, editor.controles.quantidade_atual);
       }
       break;
     }
@@ -997,8 +481,8 @@ void desenhar_conteudo_principal(){
   desenhar_centro_poligono();
   if(mostrar_aabbs){ desenhar_aabbs_renderizados(&geometria_curva); }
   if(mostrar_arvore_aabb){ desenhar_arvore_aabb(arvore_boxes); }
-  if(mostrar_obbs){ desenhar_obbs_folhas(&arvore_obb); }
-  if(mostrar_arvore_obb){ desenhar_arvore_obb(&arvore_obb); }
+  if(mostrar_obbs){ desenhar_obbs_folhas(&editor.arvore_obb); }
+  if(mostrar_arvore_obb){ desenhar_arvore_obb(&editor.arvore_obb); }
   desenhar_curva_atual();
   desenhar_painel_visualizacao((int)(glutGet(GLUT_WINDOW_WIDTH) - menu_largura),
                                glutGet(GLUT_WINDOW_HEIGHT));
@@ -1059,88 +543,24 @@ void display(){
   glutSwapBuffers();
 }
 
-static int processar_clique_painel_benchmark(int x, int y){
-  int largura = glutGet(GLUT_WINDOW_WIDTH), altura = glutGet(GLUT_WINDOW_HEIGHT);
-  if(largura <= 0 || altura <= 0){ return 1; }
-  if(largura < 1020){ x = x * 1020 / largura; largura = 1020; }
-  if(altura < 640){ y = y * 640 / altura; altura = 640; }
-  int esquerda = largura / 2 - 510, baixo = altura / 2 - 320;
-  int local_x = x - esquerda, local_y = (altura - y) - baixo;
-  if(local_y >= 25 && local_y <= 60){
-    if(local_x >= 780 && local_x <= 880){ if(!benchmark_em_execucao){ iniciar_benchmark_painel(); } return 1; }
-    if(local_x >= 895 && local_x <= 995){ painel_benchmark_aberto = 0; benchmark_em_execucao = 0; return 1; }
-  }
-  if(benchmark_em_execucao){ return 1; }
-  if(local_x >= 115 && (local_x-115)%92 < 82 && local_y >= 520 && local_y <= 542){
-    int indice = (local_x - 115) / 92;
-    if(indice >= 0 && indice < BENCH_CURVAS){ configuracao_benchmark.mascara_curvas ^= 1u << indice; return 1; }
-  }
-  if(local_y >= 565 && local_y <= 590 && local_x >= 215 && local_x <= 280){
-    if(local_x < 245){
-      configuracao_benchmark.quantidade_controles =
-          configuracao_benchmark.quantidade_controles > 4 ?
-          configuracao_benchmark.quantidade_controles - 1 : 4;
-    } else {
-      configuracao_benchmark.quantidade_controles =
-          configuracao_benchmark.quantidade_controles < 256 ?
-          configuracao_benchmark.quantidade_controles + 1 : 256;
-    }
-    return 1;
-  }
-  if(local_x >= 95 && (local_x-95)%105 < 95 && local_y >= 480 && local_y <= 502){
-    int indice = (local_x - 95) / 105;
-    if(indice >= 0 && indice < BENCH_TESTES){ configuracao_benchmark.mascara_testes ^= 1u << indice; return 1; }
-  }
-  if(local_y >= 415 && local_y <= 440){
-    if(local_x >= 230 && local_x <= 290){
-      if(local_x < 260){ configuracao_benchmark.repeticoes = configuracao_benchmark.repeticoes > 10 ? configuracao_benchmark.repeticoes - 10 : 1; }
-      else { configuracao_benchmark.repeticoes += 10; }
-    } else if(local_x >= 565 && local_x <= 635){
-      if(local_x < 595){ configuracao_benchmark.warmup = configuracao_benchmark.warmup > 5 ? configuracao_benchmark.warmup - 5 : 0; }
-      else { configuracao_benchmark.warmup += 5; }
-    }
-    return 1;
-  }
-  if(local_y >= 395 && local_y <= 415){
-    if(local_x >= 230 && local_x <= 290){
-      if(local_x < 260){ configuracao_benchmark.rigidez = fmaxf(0.0f, configuracao_benchmark.rigidez - 0.05f); }
-      else { configuracao_benchmark.rigidez = fminf(1.0f, configuracao_benchmark.rigidez + 0.05f); }
-    } else if(local_x >= 565 && local_x <= 635){
-      if(local_x < 595){ configuracao_benchmark.posicao_densidade = configuracao_benchmark.posicao_densidade > 0 ? configuracao_benchmark.posicao_densidade - 1 : 0; }
-      else { configuracao_benchmark.posicao_densidade = configuracao_benchmark.posicao_densidade < 4 ? configuracao_benchmark.posicao_densidade + 1 : 4; }
-    }
-    return 1;
-  }
-  if(local_y >= 375 && local_y <= 395){
-    if(local_x >= 230 && local_x <= 290){
-      if(local_x < 260){ configuracao_benchmark.raio_arrasto = fmaxf(0.0f, configuracao_benchmark.raio_arrasto - 5.0f); }
-      else { configuracao_benchmark.raio_arrasto += 5.0f; }
-    } else if(local_x >= 690 && local_x <= 800){
-      configuracao_benchmark.anti_autointerferencia = !configuracao_benchmark.anti_autointerferencia;
-    }
-    return 1;
-  }
-  return 1;
-}
-
 void processar_clique_desenho(int x, int y){
   x = traduzCoordenadaX(x);
   y = traduzCoordenadaY(y);
-  ponto mouse;
+  ponto mouse = {{0,0,1}};
   mouse.point[0] = x;
   mouse.point[1] = y;
   mouse.point[2] = 1;
   switch(estado_atual.criacao_ou_selecao){
   case MODO_APAGAR_PONTO:
-    for(int i = 0; i < g_clicks.quantidade_atual; i++){
-      if(calcula_distancia(mouse, g_clicks.data[i]) < 4){
-        for(int j = i; j < g_clicks.quantidade_atual - 1; j++){
-          g_clicks.data[j] = g_clicks.data[j + 1];
+    for(int i = 0; i < editor.controles.quantidade_atual; i++){
+      if(calcula_distancia(mouse, editor.controles.data[i]) < 4){
+        for(int j = i; j < editor.controles.quantidade_atual - 1; j++){
+          editor.controles.data[j] = editor.controles.data[j + 1];
         }
-        g_clicks.quantidade_atual--;
-        normalizar_densidade_bspline(0, 0);
-        contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
-        calcular_centro_medio(&centro, &g_clicks);
+        editor.controles.quantidade_atual--;
+        normalizar_densidade_bspline(&editor, 0, 0);
+        contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
+        calcular_centro_medio(&editor.centro, &editor.controles);
         precisa_refazer_curva = 1;
         glutPostRedisplay();
         break;
@@ -1149,16 +569,16 @@ void processar_clique_desenho(int x, int y){
 
     break;
   case MODO_CRIAR_PONTO:
-    if(pontos_push(&g_clicks, mouse)){ return; }
-    normalizar_densidade_bspline(0, 0);
-    contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
-    calcular_centro_medio(&centro, &g_clicks);
+    if(pontos_push(&editor.controles, mouse)){ return; }
+    normalizar_densidade_bspline(&editor, 0, 0);
+    contadores_interface_atualizar(&estado_atual, &editor.controles, &geometria_curva.vertices);
+    calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
     break;
   case MODO_SELECIONAR_PONTO:
-    for(int i = 0; i < g_clicks.quantidade_atual; i++){
-      if(calcula_distancia(mouse, g_clicks.data[i]) < 6){
+    for(int i = 0; i < editor.controles.quantidade_atual; i++){
+      if(calcula_distancia(mouse, editor.controles.data[i]) < 6){
         selecao_ponto.selecionado = 1;
         selecao_ponto.indice = i;
         break;
@@ -1171,56 +591,56 @@ void processar_clique_desenho(int x, int y){
     switch(estado_atual.curva){
     case MODO_CURVA_BSPLINE: {
       ResultadoPicking resultado;
-      selecao_bspline_topologica =
-          sincronizar_bspline_topologica(estado_atual.poligono == MODO_POLIGONO_FECHADO) == 0;
-      if(selecao_bspline_topologica){
-        resultado = bspline_topologia_picking_arvore(&bspline_topologica, arvore_boxes, mouse, 5.0f);
+      editor.selecao_bspline_topologica =
+          sincronizar_bspline_topologica(&editor, estado_atual.poligono == MODO_POLIGONO_FECHADO) == 0;
+      if(editor.selecao_bspline_topologica){
+        resultado = bspline_topologia_picking_arvore(&editor.bspline_topologica, arvore_boxes, mouse, 5.0f);
       } else {
-        resultado = picking_bspline(arvore_boxes, &g_clicks, mouse, 5.0f, FLT_MAX);
+        resultado = picking_bspline(arvore_boxes, &editor.controles, mouse, 5.0f, FLT_MAX);
       }
 
       if(resultado.segmento_indice != -1){
         ReferenciaArrastoBSpline referencia;
-        if(bspline_topologia_capturar_referencia_arrasto(&bspline_topologica, resultado.t,
+        if(bspline_topologia_capturar_referencia_arrasto(&editor.bspline_topologica, resultado.t,
                                                           &referencia) != 0){
           break;
         }
-        selecao_curva.seg_curva = referencia.segmento_indice;
-        selecao_curva.t = resultado.t;
-        selecao_curva.u_global = referencia.u_global;
-        selecao_curva.t_local = referencia.t_local;
-        revisao_densidade_selecionada = obter_revisao_densidade();
-        limiar_densidade_selecionado = obter_limiar_densidade();
-        selecao_curva.curva_selecionada = MODO_CURVA_BSPLINE;
+        editor.selecao_curva.seg_curva = referencia.segmento_indice;
+        editor.selecao_curva.t = resultado.t;
+        editor.selecao_curva.u_global = referencia.u_global;
+        editor.selecao_curva.t_local = referencia.t_local;
+        editor.revisao_densidade_selecionada = obter_revisao_densidade();
+        editor.limiar_densidade_selecionado = obter_limiar_densidade();
+        editor.selecao_curva.curva_selecionada = MODO_CURVA_BSPLINE;
       }
       break;
     }
     case MODO_CURVA_BEZIER: {
-      ResultadoPicking resultado = picking_bezier(arvore_boxes, &g_clicks, mouse, 5.0f, FLT_MAX);
+      ResultadoPicking resultado = picking_bezier(arvore_boxes, &editor.controles, mouse, 5.0f, FLT_MAX);
 
       if(resultado.segmento_indice != -1){
-        selecao_curva.seg_curva = resultado.segmento_indice;
-        selecao_curva.t = resultado.t;
-        selecao_curva.curva_selecionada = MODO_CURVA_BEZIER;
+        editor.selecao_curva.seg_curva = resultado.segmento_indice;
+        editor.selecao_curva.t = resultado.t;
+        editor.selecao_curva.curva_selecionada = MODO_CURVA_BEZIER;
       }
       break;
     }
     case MODO_CURVA_HERMITE: {
-      ResultadoPicking resultado = picking_hermite(arvore_boxes, &g_clicks, mouse, 5.0f, FLT_MAX);
+      ResultadoPicking resultado = picking_hermite(arvore_boxes, &editor.controles, mouse, 5.0f, FLT_MAX);
       if(resultado.segmento_indice != -1){
-        selecao_curva.seg_curva = resultado.segmento_indice;
-        selecao_curva.t = resultado.t;
-        selecao_curva.curva_selecionada = MODO_CURVA_HERMITE;
+        editor.selecao_curva.seg_curva = resultado.segmento_indice;
+        editor.selecao_curva.t = resultado.t;
+        editor.selecao_curva.curva_selecionada = MODO_CURVA_HERMITE;
       }
       break;
     }
     case MODO_CURVA_CATMULLROM: {
       ResultadoPicking resultado =
-          picking_catmullrom(arvore_boxes, &g_clicks, mouse, 5.0f, FLT_MAX);
+          picking_catmullrom(arvore_boxes, &editor.controles, mouse, 5.0f, FLT_MAX);
       if(resultado.segmento_indice != -1){
-        selecao_curva.seg_curva = resultado.segmento_indice;
-        selecao_curva.t = resultado.t;
-        selecao_curva.curva_selecionada = MODO_CURVA_CATMULLROM;
+        editor.selecao_curva.seg_curva = resultado.segmento_indice;
+        editor.selecao_curva.t = resultado.t;
+        editor.selecao_curva.curva_selecionada = MODO_CURVA_CATMULLROM;
       }
       break;
     }
@@ -1233,13 +653,13 @@ void processar_clique_desenho(int x, int y){
   case MODO_SELECIONAR_POLIGONO:
     switch(estado_atual.operacao){
     case TRANSLACAO:
-      if(g_clicks.quantidade_atual >= 2){
-        if((calcula_distancia(centro, mouse)) < 6){
+      if(editor.controles.quantidade_atual >= 2){
+        if((calcula_distancia(editor.centro, mouse)) < 6){
           selecao_poligono = 1;
           break;
         }
-        for(int i = 0; i < g_clicks.quantidade_atual; i++){
-          if(calcula_distancia(mouse, g_clicks.data[i]) < 6){
+        for(int i = 0; i < editor.controles.quantidade_atual; i++){
+          if(calcula_distancia(mouse, editor.controles.data[i]) < 6){
             selecao_poligono = 2;
             selecao_ponto.indice = i;
             break;
@@ -1250,9 +670,9 @@ void processar_clique_desenho(int x, int y){
       break;
     case ROTACAO:
       printf("rotacao agora");
-      if(g_clicks.quantidade_atual >= 2){
-        for(int i = 0; i < g_clicks.quantidade_atual; i++){
-          if(calcula_distancia(mouse, g_clicks.data[i]) < 6){
+      if(editor.controles.quantidade_atual >= 2){
+        for(int i = 0; i < editor.controles.quantidade_atual; i++){
+          if(calcula_distancia(mouse, editor.controles.data[i]) < 6){
             selecao_poligono = 3;
             selecao_ponto.indice = i;
           }
@@ -1262,9 +682,9 @@ void processar_clique_desenho(int x, int y){
 
     case ESCALA:
       printf("escala agora");
-      if(g_clicks.quantidade_atual >= 2){
-        for(int i = 0; i < g_clicks.quantidade_atual; i++){
-          if(calcula_distancia(mouse, g_clicks.data[i]) < 6){
+      if(editor.controles.quantidade_atual >= 2){
+        for(int i = 0; i < editor.controles.quantidade_atual; i++){
+          if(calcula_distancia(mouse, editor.controles.data[i]) < 6){
             selecao_poligono = 4;
             selecao_ponto.indice = i;
           }
@@ -1272,9 +692,9 @@ void processar_clique_desenho(int x, int y){
       }
       break;
     case SHEAR:
-      if(g_clicks.quantidade_atual >= 2){
-        for(int i = 0; i < g_clicks.quantidade_atual; i++){
-          if(calcula_distancia(mouse, g_clicks.data[i]) < 6){
+      if(editor.controles.quantidade_atual >= 2){
+        for(int i = 0; i < editor.controles.quantidade_atual; i++){
+          if(calcula_distancia(mouse, editor.controles.data[i]) < 6){
             if(iniciar_shear()){
               selecao_poligono = 5;
               selecao_ponto.indice = i;
@@ -1396,8 +816,8 @@ int processar_clique_menu(int x, int y){
       estado_atual.posicao_densidade = posicao;
       estado_atual.limiar_distancia_controles = densidade_limiar_por_posicao(posicao);
       estado_atual.revisao_densidade++;
-      normalizar_densidade_bspline(posicao < posicao_anterior, 1);
-      calcular_centro_medio(&centro, &g_clicks);
+      normalizar_densidade_bspline(&editor, posicao < posicao_anterior, 1);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
     }
@@ -1406,7 +826,7 @@ int processar_clique_menu(int x, int y){
   if(estado_atual.criacao_ou_selecao == MODO_SELECIONAR_CURVA &&
      estado_atual.curva == MODO_CURVA_BSPLINE &&
      botao_anti_autointerferencia_contem(x, y)){
-    definir_modo_anti_autointerferencia(!modo_anti_autointerferencia);
+    definir_modo_anti_autointerferencia(!editor.modo_anti_autointerferencia);
     glutPostRedisplay();
     return 1;
   }
@@ -1438,7 +858,7 @@ int processar_clique_menu(int x, int y){
 void onMouse(int button, int state, int x, int y){
   if(button == GLUT_LEFT_BUTTON){
     if(state == GLUT_DOWN){
-      if(painel_benchmark_aberto){
+      if(painel_aberto()){
         (void)processar_clique_painel_benchmark(x, y);
         glutPostRedisplay();
         return;
@@ -1447,8 +867,7 @@ void onMouse(int button, int state, int x, int y){
       int largura_desenho = largura_janela - menu_largura;
       if(x < largura_desenho){
         if(benchmark_atalho_contem(x, y, largura_desenho, glutGet(GLUT_WINDOW_HEIGHT))){
-          painel_benchmark_aberto = 1;
-          benchmark_em_execucao = 0;
+          painel_abrir();
           glutPostRedisplay();
           return;
         }
@@ -1461,7 +880,7 @@ void onMouse(int button, int state, int x, int y){
         // Clique no menu
         interacao_menu = processar_clique_menu(x - largura_desenho, y);
         if(botao_benchmark_contem(x - largura_desenho, glutGet(GLUT_WINDOW_HEIGHT) - y)){
-          painel_benchmark_aberto = 1;
+          painel_abrir();
           interacao_menu = 0;
           glutPostRedisplay();
         }
@@ -1485,10 +904,10 @@ void onMouse(int button, int state, int x, int y){
       }
       shear_arrastando = 0;
       eixo_shear = 0;
-      if(selecao_curva.seg_curva >= 0){
-        selecao_curva.seg_curva = -1;
+      if(editor.selecao_curva.seg_curva >= 0){
+        editor.selecao_curva.seg_curva = -1;
       }
-      selecao_bspline_topologica = 0;
+      editor.selecao_bspline_topologica = 0;
     }
   }
   if((button == 3 || button == 4) && estado_atual.operacao == ESCALA){
@@ -1496,13 +915,13 @@ void onMouse(int button, int state, int x, int y){
     mouse.point[0] = traduzCoordenadaX(x);
     mouse.point[1] = traduzCoordenadaY(y);
     mouse.point[2] = 1;
-    if(calcula_distancia(mouse, centro) < 3){
+    if(calcula_distancia(mouse, editor.centro) < 3){
       if(button == 3){
-        aumentar_escala(&g_clicks, centro);
+        aumentar_escala(&editor.controles, editor.centro);
       } else {
-        diminuir_escala(&g_clicks, centro);
+        diminuir_escala(&editor.controles, editor.centro);
       }
-      calcular_centro_medio(&centro, &g_clicks);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
     }
@@ -1581,57 +1000,40 @@ void onMotion(int x, int y){
   }
   x = traduzCoordenadaX(x);
   y = traduzCoordenadaY(y);
-  ponto mouse;
+  ponto mouse = {{0,0,1}};
   mouse.point[0] = x;
   mouse.point[1] = y;
-  if(selecao_curva.seg_curva >= 0){
-    switch(selecao_curva.curva_selecionada){
+  if(editor.selecao_curva.seg_curva >= 0){
+    switch(editor.selecao_curva.curva_selecionada){
     case MODO_CURVA_BSPLINE:
-      if(selecao_bspline_topologica){
-        SnapshotArrastoBSpline snapshot;
-        int protegido = modo_anti_autointerferencia;
-        int resultado = protegido ? snapshot_capturar(&snapshot) : 0;
-        if(resultado == 0 &&
-           bspline_topologia_arrastar(&bspline_topologica, selecao_curva.u_global, mouse,
-                                      obter_rigidez_movimento()) == 0 &&
-           refit_obb_bspline_arrastada(selecao_curva.seg_curva) == 0 &&
-           sincronizar_controles_da_bspline() == 0 &&
-           atualizar_densidade_bspline_arrastada() >= 0){
-          if(protegido && bspline_possui_autointerseccao_local(selecao_curva.seg_curva) != 0){
-            snapshot_restaurar(&snapshot);
-          }
-        } else if(protegido){
-          snapshot_restaurar(&snapshot);
-        }
-        if(protegido){
-          snapshot_liberar(&snapshot);
-        }
+      if(editor.selecao_bspline_topologica){
+        editor_arrastar(&editor, mouse);
       } else {
-        arrastar_ponto_bspline(&g_clicks, selecao_curva.seg_curva, selecao_curva.t, mouse,
+        arrastar_ponto_bspline(&editor.controles, editor.selecao_curva.seg_curva, editor.selecao_curva.t, mouse,
                                obter_rigidez_movimento());
       }
-      calcular_centro_medio(&centro, &g_clicks);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
       break;
     case MODO_CURVA_HERMITE:
-      arrastar_ponto_hermite(&g_clicks, selecao_curva.seg_curva, selecao_curva.t, mouse,
+      arrastar_ponto_hermite(&editor.controles, editor.selecao_curva.seg_curva, editor.selecao_curva.t, mouse,
                              obter_rigidez_movimento());
-      calcular_centro_medio(&centro, &g_clicks);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
       break;
     case MODO_CURVA_BEZIER:
-      arrastar_ponto_bezier(&g_clicks, selecao_curva.seg_curva, selecao_curva.t, mouse,
+      arrastar_ponto_bezier(&editor.controles, editor.selecao_curva.seg_curva, editor.selecao_curva.t, mouse,
                             obter_rigidez_movimento());
-      calcular_centro_medio(&centro, &g_clicks);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
       break;
     case MODO_CURVA_CATMULLROM:
-      arrastar_ponto_catmullrom(&g_clicks, selecao_curva.seg_curva, selecao_curva.t, mouse,
+      arrastar_ponto_catmullrom(&editor.controles, editor.selecao_curva.seg_curva, editor.selecao_curva.t, mouse,
                                 obter_rigidez_movimento());
-      calcular_centro_medio(&centro, &g_clicks);
+      calcular_centro_medio(&editor.centro, &editor.controles);
       precisa_refazer_curva = 1;
       glutPostRedisplay();
       break;
@@ -1641,27 +1043,27 @@ void onMotion(int x, int y){
       break;
     }
   } else if(selecao_ponto.selecionado){
-    g_clicks.data[selecao_ponto.indice].point[0] = x;
-    g_clicks.data[selecao_ponto.indice].point[1] = y;
-    calcular_centro_medio(&centro, &g_clicks);
+    editor.controles.data[selecao_ponto.indice].point[0] = x;
+    editor.controles.data[selecao_ponto.indice].point[1] = y;
+    calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
     glutPostRedisplay(); // Redesenhar se necessário
   } else if(selecao_poligono == 1 && estado_atual.criacao_ou_selecao == MODO_SELECIONAR_POLIGONO){
-    translacao_com_mouse(&g_clicks, centro, x, y);
-    calcular_centro_medio(&centro, &g_clicks);
+    translacao_com_mouse(&editor.controles, editor.centro, x, y);
+    calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
   } else if(selecao_poligono == 2 && estado_atual.criacao_ou_selecao == MODO_SELECIONAR_POLIGONO){
-    translacao_com_mouse(&g_clicks, g_clicks.data[selecao_ponto.indice], x, y);
-    calcular_centro_medio(&centro, &g_clicks);
+    translacao_com_mouse(&editor.controles, editor.controles.data[selecao_ponto.indice], x, y);
+    calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
   } else if(selecao_poligono == 3 && estado_atual.criacao_ou_selecao == MODO_SELECIONAR_POLIGONO){
-    rotacionar_com_mouse(&g_clicks, &centro, mouse, selecao_ponto.indice);
+    rotacionar_com_mouse(&editor.controles, &editor.centro, mouse, selecao_ponto.indice);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
   } else if(selecao_poligono == 4 && estado_atual.criacao_ou_selecao == MODO_SELECIONAR_POLIGONO){
-    escala_com_mouse(&g_clicks, &centro, mouse, selecao_ponto.indice);
+    escala_com_mouse(&editor.controles, &editor.centro, mouse, selecao_ponto.indice);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
   } else if(selecao_poligono == 5 && estado_atual.criacao_ou_selecao == MODO_SELECIONAR_POLIGONO){
@@ -1681,11 +1083,11 @@ void onMotion(int x, int y){
       }
     }
     if(eixo_shear == 1){
-      cisalhar_x_com_mouse(&g_clicks, &centro_shear_inicial, mouse, selecao_ponto.indice);
+      cisalhar_x_com_mouse(&editor.controles, &centro_shear_inicial, mouse, selecao_ponto.indice);
     } else if(eixo_shear == 2){
-      cisalhar_y_com_mouse(&g_clicks, &centro_shear_inicial, mouse, selecao_ponto.indice);
+      cisalhar_y_com_mouse(&editor.controles, &centro_shear_inicial, mouse, selecao_ponto.indice);
     }
-    calcular_centro_medio(&centro, &g_clicks);
+    calcular_centro_medio(&editor.centro, &editor.controles);
     precisa_refazer_curva = 1;
     glutPostRedisplay();
   }

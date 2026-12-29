@@ -48,6 +48,7 @@ typedef struct {
   ponto ponto;
 } InterseccaoBSpline;
 
+void vertices_obb(const OBB *caixa, ponto vertices[4]);
 void obb_arvore_init(OBBArvore *arvore);
 void obb_arvore_liberar(OBBArvore *arvore);
 /* Orientação calculada a partir de cinco pontos da curva; as extensões são

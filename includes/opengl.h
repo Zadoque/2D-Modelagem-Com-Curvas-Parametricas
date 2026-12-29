@@ -20,14 +20,7 @@ typedef struct {
   int selecionado;
 } Selecao;
 
-typedef struct {
-  int seg_curva;
-  float t;
-  float u_global;
-  float t_local;
-  Curva curva_selecionada;
-} Selecao_curva;
-
+#include "edicao_bspline.h"
 void initGL();
 void finalizar_aplicacao(void);
 void AlteraTamanhoJanela(int w, int h);
