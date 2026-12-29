@@ -34,7 +34,7 @@ static void pesos(float t, float w[4]){
   w[3] = h11;
 }
 static ponto derivar(ponto p0, ponto p1, ponto p2, ponto p3, float t){
-  float w[4] = {-3 * t * t + 4 * t - 1, 3 * t * t - 4 * t + 1, -3 * t * t + 2 * t,
+  float w[4] = {-3 * t * t + 4 * t - 1, 3 * t * t - 4 * t, -3 * t * t + 2 * t + 1,
                 3 * t * t - 2 * t};
   ponto p[4] = {p0, p1, p2, p3}, r = {{0}};
   for(int i = 0; i < 4; i++){

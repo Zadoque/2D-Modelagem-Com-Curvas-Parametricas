@@ -175,6 +175,9 @@ static void verificar_rigidez_outras_curvas(void){
 }
 
 int main(void){
+  verificar_caixa("Hermite extrema", gerar_curva_hermite, avaliar_hermite_local,
+                  (ponto){{0,-149,1}}, (ponto){{100,247,1}},
+                  (ponto){{200,311,1}}, (ponto){{300,-59,1}});
   ponto P0 = {{-300.0f, 180.0f, 1.0f}};
   ponto P1 = {{-40.0f, -260.0f, 1.0f}};
   ponto P2 = {{170.0f, 330.0f, 1.0f}};
