@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Script de build para Git Bash/MSYS2/WSL no Windows.
-# Requer gcc, bash e FreeGLUT instalados no ambiente escolhido.
+# Requer gcc, bash, GLEW (Windows) e FreeGLUT instalados no ambiente escolhido.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
@@ -16,8 +16,8 @@ CPPFLAGS=(-Iincludes "-DPROJECT_VERSION=\"${VERSION}\"")
 CFLAGS=(-O2 -g -std=c99 -Wall -Wextra -Wpedantic -MMD -MP)
 
 case "$(uname -s 2>/dev/null || printf '%s' unknown)" in
-  MINGW*|MSYS*|CYGWIN*)
-    LDLIBS=(-lfreeglut -lopengl32 -lglu32 -lm)
+  UCRT*|MINGW*|MSYS*|CYGWIN*)
+    LDLIBS=(-lfreeglut -lglew32 -lopengl32 -lglu32 -lm)
     ;;
   *)
     # Permite usar o mesmo script no WSL e em ambientes Unix para validação.

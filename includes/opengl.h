@@ -21,13 +21,13 @@ typedef struct {
 } Selecao;
 
 #include "edicao_bspline.h"
-void initGL();
+void initGL(void);
 void finalizar_aplicacao(void);
 void AlteraTamanhoJanela(int w, int h);
-void display();
-void desenhar_conteudo_principal();
-void gerar_curva_selecionada();
-void desenhar_curva_atual();
+void display(void);
+void desenhar_conteudo_principal(void);
+void gerar_curva_selecionada(void);
+void desenhar_curva_atual(void);
 void onMouse(int button, int state, int x, int y);
 void onMouseMove(int x, int y);
 void onMotion(int x, int y);

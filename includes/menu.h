@@ -105,10 +105,10 @@ extern BotaoAntiAutointerferencia botao_anti_autointerferencia;
 extern BotaoBenchmark botao_benchmark;
 
 // Funções do menu
-void atualizar_dimensoes_menu();
-void inicializar_menu();
+void atualizar_dimensoes_menu(void);
+void inicializar_menu(void);
 void desenhar_botao_generico(void *botao, TipoBotao tipo, int indice);
-void desenhar_botoes_menu();
+void desenhar_botoes_menu(void);
 int processar_clique_menu(int x, int y);
 int processar_arrasto_menu(int x, int y);
 int finalizar_arrasto_menu(void);
@@ -119,8 +119,8 @@ int botao_benchmark_contem(int x, int y);
 float calcular_largura_texto_stroke(void *font, const char *texto, float escala);
 float calcular_altura_fonte_stroke(float escala);
 void desenhar_texto(float x, float y, void *font, const char *texto, float escala);
-void recalcula_dimensoes_info();
-void atualiza_info();
-void desenhar_info();
+void recalcula_dimensoes_info(void);
+void atualiza_info(void);
+void desenhar_info(void);
 void processar_mouse_move_info(int x, int y);
 #endif

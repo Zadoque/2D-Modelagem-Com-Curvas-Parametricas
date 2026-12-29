@@ -5,6 +5,9 @@ CC=${CC:-gcc}
 TEMP_TESTES=$(mktemp -d)
 trap 'rm -rf "$TEMP_TESTES"' EXIT
 CFLAGS=(-std=c99 -Wall -Wextra -Wpedantic -Werror -Iincludes)
+if [[ ${SANITIZE:-0} == 1 ]]; then
+  CFLAGS+=(-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie)
+fi
 CURVAS=(src/pontos.c src/aabb.c src/curvas/utils.c src/curvas/curva_generica.c src/curvas/bezier.c src/curvas/bspline.c src/curvas/hermite.c src/curvas/catmullrom.c)
 BSPLINE=(src/bspline_topologia.c src/bspline_topologia_picking.c src/bspline_topologia_candidatos.c)
 GEOMETRIA=(src/geometria_curvas.c)

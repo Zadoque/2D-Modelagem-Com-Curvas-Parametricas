@@ -1,4 +1,10 @@
+#ifdef _WIN32
+#include <stdio.h>
+#include <stdlib.h>
+#include <GL/glew.h>
+#else
 #define GL_GLEXT_PROTOTYPES
+#endif
 
 #include "renderizacao_buffers.h"
 
@@ -33,6 +39,12 @@ static void atualizar_buffer(GLuint buffer, size_t *capacidade, const Pontos *po
 void renderizacao_buffers_inicializar(BuffersRenderizacao *buffers){
   if(!buffers){ return; }
   *buffers = (BuffersRenderizacao){.assinatura_controles = UINT64_MAX};
+#ifdef _WIN32
+  if(glewInit() != GLEW_OK || !GLEW_VERSION_1_5){
+    fprintf(stderr, "OpenGL 1.5 indisponivel para os buffers.\n");
+    exit(EXIT_FAILURE);
+  }
+#endif
   glGenBuffers(1, &buffers->curva);
   glGenBuffers(1, &buffers->controles);
   buffers->disponivel = buffers->curva != 0 && buffers->controles != 0;

@@ -1,0 +1,79 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux / ${{ matrix.cc }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    env:
+      CC: ${{ matrix.cc }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar OpenGL, FreeGLUT e Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y freeglut3-dev libglu1-mesa-dev libgl1-mesa-dri xvfb xauth
+      - name: Compilar e testar
+        run: |
+          make -j2
+          make test
+          make benchmark-densidade
+          ./bin/curvas-parametricas-2d --benchmark 10
+      - name: Exercitar a renderização com Mesa e Xvfb
+        shell: bash
+        run: |
+          timeout 90s xvfb-run -a ./bin/curvas-parametricas-2d --benchmark-vbo 32 20 | tee vbo.log
+          grep -E '^\[BENCH-VBO\] controles=32 .*vertices=[1-9][0-9]* ' vbo.log
+
+  sanitizers:
+    name: ASan, LSan e UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Executar testes instrumentados
+        env:
+          CC: gcc
+          SANITIZE: "1"
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: make test
+
+  windows:
+    name: Windows / MSYS2 UCRT64
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-freeglut
+            mingw-w64-ucrt-x86_64-glew
+      - name: Compilar e executar em modo CPU
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          bash MakeFile.sh build
+          ./bin/curvas-parametricas-2d.exe --version
+          ./bin/curvas-parametricas-2d.exe --benchmark 10
