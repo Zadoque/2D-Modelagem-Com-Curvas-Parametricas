@@ -20,7 +20,8 @@ build_run() {
 build_run test_distancia src/pontos.c
 build_run test_aabb src/pontos.c src/aabb.c src/curvas/utils.c
 build_run test_obb src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
-build_run test_editor src/edicao_bspline.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
+build_run test_refinamento src/refinamento_adaptativo.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}"
+build_run test_editor src/refinamento_adaptativo.c src/edicao_bspline.c src/densidade.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
 build_run test_curvas "${CURVAS[@]}"
 build_run test_bspline_topologia src/pontos.c src/aabb.c src/curvas/utils.c src/densidade.c "${BSPLINE[@]}"
 build_run test_picking "${CURVAS[@]}"
@@ -31,3 +32,6 @@ build_run test_densidade src/densidade.c
 build_run test_contadores_interface src/pontos.c src/contadores_interface.c
 build_run test_benchmark_painel "${CURVAS[@]}" "${BSPLINE[@]}" "${OBB[@]}" "${GEOMETRIA[@]}" src/benchmark_resultados.c src/benchmark_painel.c src/densidade.c
 build_run test_alocacao "${CURVAS[@]}" src/vetor.c -Wl,--wrap=realloc
+build_run test_regressoes "${CURVAS[@]}" "${BSPLINE[@]}" "${OBB[@]}" "${GEOMETRIA[@]}" \
+  src/benchmark_resultados.c src/benchmark_painel.c src/densidade.c \
+  -Wl,--wrap=aabb_vec_para_arvore,--wrap=aabb_tree_free

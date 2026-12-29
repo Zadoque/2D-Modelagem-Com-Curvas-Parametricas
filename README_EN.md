@@ -1,45 +1,51 @@
 # 2D modeling with parametric curves
 
-Interactive C99/OpenGL application for Bézier, Hermite, uniform B-Spline, and
-Catmull–Rom curves, with adaptive subdivision, transformations, and AABB-tree
-picking. Current version: **0.1.0**. [Portuguese documentation](README.md).
+Interactive C99 editor for cubic Bézier, Hermite, Catmull–Rom and B-spline
+curves. [Portuguese guide](README.md) · [Version](VERSION) · [MIT license](LICENSE)
 
-## Build
+## Build and run
 
-Install a C compiler, GNU Make, OpenGL, GLU, and FreeGLUT. On Debian/Ubuntu:
+On Debian or Ubuntu, install a C compiler, GNU Make, OpenGL, GLU and FreeGLUT.
 
 ```sh
 sudo apt update
 sudo apt install build-essential freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev
 make
+make test
 make run
 ```
 
-Use `make test`, `make benchmark`, and `make clean` for the corresponding
-tasks. A non-pinned `shell.nix` is also available.
+An unpinned Nix shell is available. For MSYS2 with GCC and FreeGLUT, try
+`./MakeFile.sh build` and `./MakeFile.sh run`. Native Windows graphics remain
+unverified. Under WSL use the Linux Makefile.
 
-## Guarantees and limitations
+## First curve
 
-- Conservative AABBs derive from equivalent Bézier control hulls.
-- Recursion is capped at 20 levels and constrained by node budgets.
-- Generation work adapts to measured machine throughput.
-- Picking and rendering are approximations and may hit work limits before the
-  requested tolerance in extreme cases.
-- Picking trees are intentionally rebuilt only on mouse release.
-- Tolerances use world coordinates rather than pixels.
-- Only one active curve is supported; there is no persistence or undo/redo.
-- The immediate-mode OpenGL interface has been validated on Linux only.
+Choose **B-Spline**, open polygon and **Criar Ponto**. Add at least four
+controls. Enable **Caixas AABB** to see bounds of the rendered polyline.
+Adjacent ranges share a vertex. **Árvore AABB** shows the broader picking
+bounds. Use **Selecionar Curva** to drag the curve and adjust stiffness.
+OBBs support contact checks. With at least four B-spline controls, hover over
+the density selector to preview the target count. Levels scale the base count
+by 1, 1.5, 2, 3 and 4, rounding halves up. Longer spans and turns receive
+priority. Run `make benchmark-densidade` to compare both methods without GL.
 
-See the [Portuguese README](README.md) for all installation commands,
-architecture, test coverage, benchmark usage, and installation targets.
+Moving the density selector from 1 to 5 and back to 1 restores the original
+knots and controls if the curve was left untouched. Changing controls, dragging the curve or
+switching closure sets the edited spline as the new 1× base. Dragging does
+not add controls.
 
-## Pending improvement: OpenGL buffers
+## Implementation and limitations
 
-The interface still uses immediate-mode OpenGL. A future VBO migration should
-upload curve vertices and control points only when they change, then render
-each with `glDrawArrays`. This removes per-vertex CPU calls from static frames,
-but does not reduce geometry generation, AABB updates, or picking costs.
+The editor prepares geometry and its picking tree before publishing an update.
+Control points and curve vertices use separate VBOs. Widgets and overlays
+require legacy OpenGL. Sampling and picking use world-space tolerances.
+Contact detection is approximate. The editor supports one active curve without
+persistence or undo. An incomplete closed Bézier can display an unpickable
+straight closing edge.
 
-## License
-
-Released under the [MIT License](LICENSE). Copyright © 2026 Zadoque Carneiro.
+Run `make benchmark` for CPU measurements. Use
+`./bin/curvas-parametricas-2d --benchmark-vbo 1000 120` with a graphics context.
+The [test guide](docs/testes.md), [architecture](docs/arquitetura.md),
+[mathematical notes](docs/geometria.md) and [benchmark guide](docs/benchmark.md)
+are in Portuguese.

@@ -38,8 +38,7 @@ typedef struct {
   int qtd_nuvem_pontos_number;
   float rigidez_movimento;
   int posicao_densidade;
-  float limiar_distancia_controles;
-  unsigned revisao_densidade;
+  int base_controles;
   int anti_autointerferencia;
 } EstadoAplicacao;
 
@@ -115,8 +114,6 @@ int processar_arrasto_menu(int x, int y);
 int finalizar_arrasto_menu(void);
 void processar_mouse_move_menu(int x, int y);
 float obter_rigidez_movimento(void);
-float obter_limiar_densidade(void);
-unsigned obter_revisao_densidade(void);
 int botao_anti_autointerferencia_contem(int x, int y);
 int botao_benchmark_contem(int x, int y);
 float calcular_largura_texto_stroke(void *font, const char *texto, float escala);

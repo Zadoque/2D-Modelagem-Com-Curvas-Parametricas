@@ -115,6 +115,33 @@ static float normalizar_parametro_periodico(const BSplineTopologia *spline, floa
   return inicio + deslocado;
 }
 
+/* Inverte localmente a inserção de um nó periódico simples. Os dois
+ * controles externos não mudam. Recuperamos um controle por cada lado
+ * e verificamos se ambos reproduzem o controle central. A reconstrução
+ * periódica ainda valida a forma do lote completo antes de publicá-lo. */
+int bspline_no_periodico_redundante(const BSplineTopologia *s, int r, float tolerancia){
+  if(!s || !s->fechado || s->grau != 3 || s->quantidade_nos <= 4 ||
+     r < 0 || r >= s->quantidade_nos){ return 0; }
+  double u = s->nos[r], alfa[3];
+  for(int j = 0; j < 3; j++){
+    double a = no_periodico(s, r-3+j), b = no_periodico(s, r+1+j);
+    if(!(a < u && u < b)){ return 0; }
+    alfa[j] = (u-a)/(b-a);
+  }
+  ponto q[5];
+  for(int j = 0; j < 5; j++){
+    q[j] = s->controles.data[modulo_indice(r-4+j, s->controles.quantidade_atual)];
+  }
+  double erro2 = 0;
+  for(int e = 0; e < 2; e++){
+    double esq = (q[1].point[e] - (1-alfa[0])*q[0].point[e])/alfa[0];
+    double dir = (q[3].point[e] - alfa[2]*q[4].point[e])/(1-alfa[2]);
+    double erro = (1-alfa[1])*esq + alfa[1]*dir - q[2].point[e];
+    erro2 += erro*erro;
+  }
+  return erro2 <= (double)tolerancia*tolerancia;
+}
+
 static int encontrar_span_periodico(const BSplineTopologia *spline, float u){
   u = normalizar_parametro_periodico(spline, u);
   int baixo = 0;
@@ -697,6 +724,35 @@ static int resolver_sistema(float *matriz, float *termos, float *solucao, int or
   return 0;
 }
 
+/* Forma polar da cúbica. Cada controle refinado é o valor nos três
+ * nós seguintes. A extensão periódica inclui a costura no mesmo cálculo.
+ * Para nós repetidos mantemos o caminho geral por colocalização. */
+static int refinar_periodica_simples(const BSplineTopologia *origem, BSplineTopologia *nova){
+  int n = origem->quantidade_nos, k = 0;
+  for(int i = 0; i < nova->quantidade_nos; i++){
+    if(!(nova->nos[i] < no_periodico(nova,i+1))){ return 0; }
+  }
+  for(int i = 0; i < nova->quantidade_nos; i++){
+    float a = no_periodico(nova,i+1);
+    while(k < n && no_periodico(origem,k+1) <= a){ k++; }
+    ponto d[4];
+    for(int j = 0; j < 4; j++){
+      d[j] = origem->controles.data[modulo_indice(k-3+j,n)];
+    }
+    for(int r = 1; r <= 3; r++){
+      float u = no_periodico(nova,i+4-r);
+      for(int j = 3; j >= r; j--){
+        int l = k-3+j;
+        float inicio = no_periodico(origem,l), fim = no_periodico(origem,l+4-r);
+        float alfa = (u-inicio)/(fim-inicio);
+        d[j] = combinar(fminf(1,fmaxf(0,alfa)),d[j],d[j-1]);
+      }
+    }
+    nova->controles.data[i] = d[3];
+  }
+  return 1;
+}
+
 /* Refina ou reduz um período completo. A colocalização em abscissas de
  * Greville representa exatamente a mesma spline quando o novo espaço a
  * contém; a validação posterior torna a troca transacional. */
@@ -730,6 +786,11 @@ static int reconstruir_periodica(BSplineTopologia *spline, const float *nos, int
       nova.nos[antiga + i] = normalizar_parametro_periodico(spline, nos[i]);
     }
     qsort(nova.nos, (size_t)nova_quantidade, sizeof(*nova.nos), comparar_float);
+    if(refinar_periodica_simples(spline, &nova)){
+      bspline_topologia_liberar(spline);
+      *spline = nova;
+      return 0;
+    }
   } else {
     /* Cada pedido consome exatamente uma ocorrência, inclusive na costura. */
     unsigned char *retirar = calloc((size_t)antiga, sizeof(*retirar));
