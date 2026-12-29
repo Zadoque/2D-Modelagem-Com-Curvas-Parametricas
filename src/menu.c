@@ -30,7 +30,7 @@ float obter_rigidez_movimento(void){
   return estado_atual.rigidez_movimento;
 }
 
-void atualizar_dimensoes_menu(){
+void atualizar_dimensoes_menu(void){
   int altura_janela = glutGet(GLUT_WINDOW_HEIGHT);
   int largura_janela = glutGet(GLUT_WINDOW_WIDTH);
   // Menu ocupa 15% da largura ou mínimo 150px.
@@ -211,7 +211,7 @@ void atualizar_dimensoes_menu(){
   botoes_operacoes[3].acao = SHEAR;
 }
 
-void inicializar_menu(){
+void inicializar_menu(void){
   atualizar_dimensoes_menu();
 }
 
@@ -314,7 +314,7 @@ void desenhar_botao_generico(void *botao, TipoBotao tipo, int indice){
   desenhar_texto(texto_x, texto_y, menu_fonte_stroke, texto, menu_escala_fonte);
 }
 
-void desenhar_botoes_menu(){
+void desenhar_botoes_menu(void){
   glColor3f(botao_benchmark.destacado ? 0.9f : 0.95f, botao_benchmark.destacado ? 0.9f : 0.95f,
             botao_benchmark.destacado ? 0.7f : 0.95f);
   glBegin(GL_QUADS);
@@ -489,7 +489,7 @@ float calcular_altura_fonte_stroke(float escala){
   return 119.05f * escala;
 }
 
-void recalcula_dimensoes_info(){
+void recalcula_dimensoes_info(void){
   for(int i = 0; i < 2; i++){
     info[i].largura =
         calcular_largura_texto_stroke(menu_fonte_stroke, info[i].texto, info_escala_fonte);
@@ -497,7 +497,7 @@ void recalcula_dimensoes_info(){
   }
 }
 
-void atualiza_info(){
+void atualiza_info(void){
   snprintf(info[0].texto, sizeof(info[0].texto), "Pontos de controle: %s",
            estado_atual.qtd_pontos_controle);
   snprintf(info[1].texto, sizeof(info[1].texto), "Nuvem de pontos: %s",
@@ -585,7 +585,7 @@ static void desenhar_tooltip_rigidez(void){
   }
 }
 
-void desenhar_info(){
+void desenhar_info(void){
   atualiza_info();
   recalcula_dimensoes_info();
 

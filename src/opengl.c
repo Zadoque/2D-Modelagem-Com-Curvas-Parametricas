@@ -127,7 +127,7 @@ static void desenhar_quadro_benchmark_vbo(void){
   glFinish();
 }
 
-void initGL(){
+void initGL(void){
   glClearColor(cor_fundo[0], cor_fundo[1], cor_fundo[2], 1.0f);
   glPointSize(7.0f);
   glLineWidth(2.0f);
@@ -321,7 +321,7 @@ static void desenhar_arvore_obb(const OBBArvore *arvore){
   if(arvore && arvore->raiz >= 0){ desenhar_no_arvore_obb(arvore, arvore->raiz, 0); }
 }
 
-void gerar_curva_selecionada(){
+void gerar_curva_selecionada(void){
   if(!precisa_refazer_curva){
     return;
   }
@@ -404,7 +404,7 @@ static void desenhar_aabbs_renderizados(const GeometriaCurvas *geometria){
   }
 }
 
-void desenhar_curva_atual(){
+void desenhar_curva_atual(void){
   glLineWidth(0.1f);
   renderizacao_desenhar_buffer(&buffers_renderizacao, buffers_renderizacao.curva,
                                geometria_curva.fechado ? GL_LINE_LOOP : GL_LINE_STRIP,
@@ -428,7 +428,7 @@ void AlteraTamanhoJanela(int w, int h){
   glutPostRedisplay(); // Forçar redesenho
 }
 
-void desenhar_centro_poligono(){
+void desenhar_centro_poligono(void){
   if(editor.controles.quantidade_atual < 2){
     return;
   }
@@ -449,7 +449,7 @@ void desenhar_centro_poligono(){
   glEnd();
 }
 
-void desenhar_conteudo_principal(){
+void desenhar_conteudo_principal(void){
   gerar_curva_selecionada();
   if(precisa_refazer_curva){ desenhar_curva_atual(); return; }
   if(mostrar_pontos_controle){
@@ -490,7 +490,7 @@ void desenhar_conteudo_principal(){
                                glutGet(GLUT_WINDOW_HEIGHT));
 }
 
-void display(){
+void display(void){
   int largura_janela = glutGet(GLUT_WINDOW_WIDTH);
   int altura_janela = glutGet(GLUT_WINDOW_HEIGHT);
   int largura_desenho = largura_janela - menu_largura;

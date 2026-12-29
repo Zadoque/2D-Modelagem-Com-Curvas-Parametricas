@@ -15,7 +15,7 @@ make test
 make run
 ```
 
-An unpinned Nix shell is available. For MSYS2 with GCC and FreeGLUT, try
+An unpinned Nix shell is available. For MSYS2 UCRT64 with GCC, FreeGLUT and GLEW, try
 `./MakeFile.sh build` and `./MakeFile.sh run`. Native Windows graphics remain
 unverified. Under WSL use the Linux Makefile.
 
