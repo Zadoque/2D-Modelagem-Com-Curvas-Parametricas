@@ -7,7 +7,6 @@
 #include <stdlib.h>
 
 #define OBB_AMOSTRAS 5
-#define OBB_AMOSTRAS_ENCERRAMENTO 101
 #define OBB_EPSILON 1e-8f
 #define OBB_EPSILON_PARAMETRICO 1e-5f
 
@@ -107,16 +106,17 @@ int obb_bspline_elementar(const BSplineTopologia *spline, int segmento, OBB *res
   caixa.segmento_indice = segmento;
   eixos_covariancia(xx / (float)(OBB_AMOSTRAS - 1), xy / (float)(OBB_AMOSTRAS - 1),
                      yy / (float)(OBB_AMOSTRAS - 1), caixa.eixo);
-  /* A orientação usa as cinco amostras principais. Para que a folha
-   * continue envolvendo o span inteiro, as extensões são ajustadas com
-   * pontos adicionais avaliados na própria curva, nunca com os controles. */
-  ponto amostras_encerramento[OBB_AMOSTRAS_ENCERRAMENTO];
-  for(int i = 0; i < OBB_AMOSTRAS_ENCERRAMENTO; i++){
-    float t = (float)i / (float)(OBB_AMOSTRAS_ENCERRAMENTO - 1);
-    amostras_encerramento[i] =
-        bspline_topologia_avaliar(spline, inicio + (fim - inicio) * t);
+  /* O fecho convexo dos controles locais inclui a cúbica inteira. */
+  ponto q[4];
+  bspline_bezier_local(spline, inicio, fim, q);
+  ajustar(&caixa, q, 4);
+  float escala = 1;
+  for(int i = 0; i < 4; i++){
+    escala = fmaxf(escala, fmaxf(fabsf(q[i].point[0]), fabsf(q[i].point[1])));
   }
-  ajustar(&caixa, amostras_encerramento, OBB_AMOSTRAS_ENCERRAMENTO);
+  if(caixa.extents[0] || caixa.extents[1]){
+    for(int e = 0; e < 2; e++){ caixa.extents[e] += 32 * FLT_EPSILON * escala; }
+  }
   if(comprimento){
     *comprimento = 0.0f;
     ponto anterior = bspline_topologia_avaliar(spline, inicio);
@@ -444,7 +444,8 @@ static int amostrar_intervalo(const BSplineTopologia *spline, float u0, ponto p0
                               AmostrasCurva *amostras){
   float meio_u = (u0 + u1) * 0.5f;
   ponto meio = bspline_topologia_avaliar(spline, meio_u);
-  if(profundidade >= 14 || calcula_dist_ponto_segmento(meio, p0, p1) <= tolerancia * 0.25f){
+  if(profundidade >= 14 || meio_u == u0 || meio_u == u1 ||
+     bspline_trecho_plano(spline, u0, u1, tolerancia * 0.25f)){
     return amostras_adicionar(amostras, p1, u1);
   }
   if(amostrar_intervalo(spline, u0, p0, meio_u, meio, tolerancia, profundidade + 1,

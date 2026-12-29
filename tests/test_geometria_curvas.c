@@ -75,6 +75,18 @@ int main(void){
     assert(uniao.point[0] >= visual.x_min && uniao.point[0] <= visual.x_max);
   }
   bspline_topologia_liberar(&spline);
+  for(int i = 0; i < 6; i++){ controles.data[i].point[1] = i%2 ? 120 : -120; }
+  assert(!bspline_topologia_inicializar_uniforme_aberta(&spline, &controles, 3));
+  assert(!geometria_curvas_atualizar_bspline_topologica(&g, &boxes, &spline));
+  for(int i = 0; i <= 1000; i++){
+    ponto real = bspline_topologia_avaliar(&spline, i/1000.f);
+    float d = INFINITY;
+    for(int j = 1; j < g.faixas[0].quantidade; j++){
+      d = fminf(d, calcula_dist_ponto_segmento(real, g.vertices.data[j-1], g.vertices.data[j]));
+    }
+    assert(d <= .101f);
+  }
+  bspline_topologia_liberar(&spline);
   geometria_curvas_free(&g);
   free(boxes.dados);
   pontos_free(&scratch);

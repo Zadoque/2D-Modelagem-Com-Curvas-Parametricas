@@ -993,3 +993,26 @@ int remover_nos_lyche_morken(BSplineTopologia *spline, const float *nos, int qua
   free(ordenados);
   return removidos;
 }
+
+/* Inverte a base de Bernstein em 0, 1/3, 2/3 e 1 dentro de um único span. */
+void bspline_bezier_local(const BSplineTopologia *s, float a, float b, ponto q[4]){
+  q[0] = bspline_topologia_avaliar(s, a);
+  q[3] = bspline_topologia_avaliar(s, b);
+  ponto p = bspline_topologia_avaliar(s, a + (b-a)/3);
+  ponto r = bspline_topologia_avaliar(s, b - (b-a)/3);
+  q[1] = q[2] = q[0];
+  for(int e = 0; e < 2; e++){
+    double x = q[0].point[e], y = q[3].point[e];
+    double u = 27.0*p.point[e] - 8*x - y;
+    double v = 27.0*r.point[e] - x - 8*y;
+    q[1].point[e] = (float)((2*u-v)/18);
+    q[2].point[e] = (float)((2*v-u)/18);
+  }
+}
+
+int bspline_trecho_plano(const BSplineTopologia *s, float a, float b, float tolerancia){
+  ponto q[4];
+  bspline_bezier_local(s, a, b, q);
+  return calcula_dist_ponto_segmento(q[1], q[0], q[3]) <= tolerancia &&
+         calcula_dist_ponto_segmento(q[2], q[0], q[3]) <= tolerancia;
+}
