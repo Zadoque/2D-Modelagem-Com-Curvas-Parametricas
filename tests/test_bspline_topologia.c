@@ -271,6 +271,13 @@ int main(void){
     amostras_fechadas[i] = bspline_topologia_avaliar(&fechada,
                                                      (float)controles.quantidade_atual * i / 48.0f);
   }
+  float *originais = fechada.nos;
+  float repetidos[] = {0, fechada.periodo};
+  float ausente = 0.25f, nao_finito = NAN;
+  assert(remover_nos_lyche_morken(&fechada, repetidos, 2, 0.001f) == -1);
+  assert(remover_nos_lyche_morken(&fechada, &ausente, 1, 0.001f) == -1);
+  assert(inserir_nos_oslo(&fechada, &nao_finito, 1) == -1);
+  assert(fechada.nos == originais && fechada.quantidade_nos == controles.quantidade_atual);
   float no_periodico = 2.5f;
   assert(inserir_nos_oslo(&fechada, &no_periodico, 1) == 0);
   assert(fechada.controles.quantidade_atual == controles.quantidade_atual + 1);
