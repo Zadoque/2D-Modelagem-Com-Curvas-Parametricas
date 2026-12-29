@@ -469,7 +469,10 @@ static int sincronizar_bspline_topologica(int fechado){
     return 0;
   }
   for(int i = 0; i < g_clicks.quantidade_atual; i++){
-    bspline_topologica.controles.data[i] = g_clicks.data[i];
+    if(calcula_distancia(bspline_topologica.controles.data[i], g_clicks.data[i]) > 0){
+      obb_arvore_liberar(&arvore_obb);
+      bspline_topologica.controles.data[i] = g_clicks.data[i];
+    }
   }
   return 0;
 }
@@ -481,22 +484,19 @@ static int reconstruir_arvore_obb_bspline(void){
   return obb_arvore_construir_bspline(&arvore_obb, &bspline_topologica);
 }
 
+static int vizinhos_bspline(int span_central, int segmentos[7]){
+  int quantidade = 0, n = arvore_obb.quantidade_folhas;
+  for(int d = -3; d <= 3 && quantidade < n; d++){
+    int i = span_central + d;
+    if(bspline_topologica.fechado){ i = (i % n + n) % n; }
+    if(i >= 0 && i < n){ segmentos[quantidade++] = i; }
+  }
+  return quantidade;
+}
+
 static int refit_obb_bspline_arrastada(int span_central){
-  if(arvore_obb.quantidade_folhas <= 0){
-    return -1;
-  }
   int segmentos[7];
-  int quantidade = 0;
-  for(int deslocamento = -3; deslocamento <= 3; deslocamento++){
-    int segmento = span_central + deslocamento;
-    if(bspline_topologica.fechado){
-      segmento %= arvore_obb.quantidade_folhas;
-      if(segmento < 0){ segmento += arvore_obb.quantidade_folhas; }
-    } else if(segmento < 0 || segmento >= arvore_obb.quantidade_folhas){
-      continue;
-    }
-    segmentos[quantidade++] = segmento;
-  }
+  int quantidade = vizinhos_bspline(span_central, segmentos);
   return obb_arvore_refit_bspline(&arvore_obb, &bspline_topologica, segmentos, quantidade);
 }
 
@@ -560,17 +560,7 @@ static int bspline_possui_autointerseccao(void){
 
 static int bspline_possui_autointerseccao_local(int span_central){
   int segmentos[7];
-  int quantidade = 0;
-  for(int deslocamento = -3; deslocamento <= 3; deslocamento++){
-    int segmento = span_central + deslocamento;
-    if(bspline_topologica.fechado){
-      segmento %= arvore_obb.quantidade_folhas;
-      if(segmento < 0){ segmento += arvore_obb.quantidade_folhas; }
-    } else if(segmento < 0 || segmento >= arvore_obb.quantidade_folhas){
-      continue;
-    }
-    segmentos[quantidade++] = segmento;
-  }
+  int quantidade = vizinhos_bspline(span_central, segmentos);
   return obb_bspline_autointerseccoes_locais(&arvore_obb, &bspline_topologica, segmentos,
                                               quantidade, TOLERANCIA_AUTOINTERFERENCIA,
                                               NULL, 0);
@@ -853,6 +843,7 @@ void gerar_curva_selecionada(){
       fprintf(stderr, "Erro ao construir arvore OBB\n");
     }
   } else {
+    obb_arvore_liberar(&arvore_obb);
     resultado = geometria_curvas_atualizar(&geometria_curva, &g_curva_atual, &vetor_boxes,
                                             &g_clicks, estado_atual.curva, fechado);
   }

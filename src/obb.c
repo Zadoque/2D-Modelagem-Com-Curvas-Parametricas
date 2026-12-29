@@ -249,9 +249,14 @@ int obb_arvore_refit_bspline(OBBArvore *arvore, const BSplineTopologia *spline,
     for(int no = arvore->nos[arvore->folha_por_segmento[segmento]].pai; no >= 0;
         no = arvore->nos[no].pai){
       if(arvore->nos[no].revisao == revisao){ break; }
-      OBBNo *pai = &arvore->nos[no];
+      arvore->nos[no].revisao = revisao;
+    }
+  }
+  /* Na arena, os filhos sempre precedem o pai. */
+  for(int i = arvore->quantidade_folhas; i < arvore->quantidade_nos; i++){
+    OBBNo *pai = &arvore->nos[i];
+    if(pai->revisao == revisao){
       combinar_filhos(pai, &arvore->nos[pai->esquerda], &arvore->nos[pai->direita]);
-      pai->revisao = revisao;
     }
   }
   return 0;
@@ -565,7 +570,8 @@ static int confirmar_par(const BSplineTopologia *spline, int spans,
   if(!a || !b){ return -1; }
   int encontrado = 0;
   for(int i = 1; i < a->quantidade && !encontrado; i++){
-    for(int j = 1; j < b->quantidade; j++){
+    /* No mesmo trecho, exclua a própria aresta e a junção trivial. */
+    for(int j = segmento_a == segmento_b ? i + 2 : 1; j < b->quantidade; j++){
       float ta, tb;
       ponto contato;
       int tipo;
@@ -598,11 +604,12 @@ int obb_bspline_autointerseccoes(const OBBArvore *arvore, const BSplineTopologia
   int spans = contar_spans(spline);
   if(spans <= 0){ return -1; }
   int candidatos_total = obb_arvore_candidatos_autointerferencia(arvore, NULL, 0);
-  if(candidatos_total <= 0){ return candidatos_total; }
-  OBBCandidato *candidatos = malloc((size_t)candidatos_total * sizeof(*candidatos));
+  if(candidatos_total < 0 || candidatos_total > INT_MAX - spans){ return -1; }
+  OBBCandidato *candidatos = malloc((size_t)(candidatos_total + spans) * sizeof(*candidatos));
   if(!candidatos){ return -1; }
   candidatos_total = obb_arvore_candidatos_autointerferencia(arvore, candidatos, candidatos_total);
   if(candidatos_total < 0){ free(candidatos); return -1; }
+  for(int i = 0; i < spans; i++){ candidatos[candidatos_total++] = (OBBCandidato){i,i}; }
   CacheAmostrasCurva cache = {0};
   if(cache_amostras_inicializar(&cache, spans) != 0){
     free(candidatos);
@@ -633,8 +640,8 @@ int obb_bspline_autointerseccoes_locais(const OBBArvore *arvore,
      capacidade < 0 || !arvore->nos || arvore->raiz < 0){
     return -1;
   }
-  if(quantidade_segmentos == 0 || arvore->quantidade_folhas <= 1){ return 0; }
-  if(quantidade_segmentos > arvore->quantidade_folhas){ return -1; }
+  if(quantidade_segmentos == 0){ return 0; }
+
 
   int *unicos = calloc((size_t)arvore->quantidade_folhas, sizeof(*unicos));
   if(!unicos){ return -1; }
@@ -647,7 +654,7 @@ int obb_bspline_autointerseccoes_locais(const OBBArvore *arvore,
       quantidade_unicos++;
     }
   }
-  size_t maximo = (size_t)quantidade_unicos * (size_t)(arvore->quantidade_folhas - 1);
+  size_t maximo = (size_t)quantidade_unicos * (size_t)arvore->quantidade_folhas;
   if(maximo == 0 || maximo > SIZE_MAX / sizeof(OBBCandidato) || maximo > INT_MAX){
     free(unicos);
     return -1;
@@ -657,6 +664,7 @@ int obb_bspline_autointerseccoes_locais(const OBBArvore *arvore,
   ColetaCandidatos coleta = {arvore, candidatos, (int)maximo, 0};
   for(int segmento = 0; segmento < arvore->quantidade_folhas; segmento++){
     if(unicos[segmento]){
+      candidatos[coleta.quantidade++] = (OBBCandidato){segmento,segmento};
       percorrer_folha_contra_arvore(&coleta, arvore->folha_por_segmento[segmento], arvore->raiz);
     }
   }
