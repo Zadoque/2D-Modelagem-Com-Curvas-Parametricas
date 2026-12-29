@@ -31,3 +31,6 @@ build_run test_densidade src/densidade.c
 build_run test_contadores_interface src/pontos.c src/contadores_interface.c
 build_run test_benchmark_painel "${CURVAS[@]}" "${BSPLINE[@]}" "${OBB[@]}" "${GEOMETRIA[@]}" src/benchmark_resultados.c src/benchmark_painel.c src/densidade.c
 build_run test_alocacao "${CURVAS[@]}" src/vetor.c -Wl,--wrap=realloc
+build_run test_regressoes "${CURVAS[@]}" "${BSPLINE[@]}" "${OBB[@]}" "${GEOMETRIA[@]}" \
+  src/benchmark_resultados.c src/benchmark_painel.c src/densidade.c \
+  -Wl,--wrap=aabb_vec_para_arvore,--wrap=aabb_tree_free
