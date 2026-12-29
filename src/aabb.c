@@ -1,6 +1,8 @@
 #include <stdlib.h>
 #include "aabb.h"
 #include <math.h>
+#include <limits.h>
+#include <stdint.h>
 #ifndef FLT_MAX
 #define FLT_MAX 999999999.0f
 #endif
@@ -14,8 +16,9 @@ int aabb_vec_push(AABB_vec *v, AABB box){
     return -1;
   }
   if(v->quantidade >= v->capacidade){
+    if(v->capacidade > INT_MAX - v->capacidade / 2 - 1){ return -1; }
     int nova_capacidade = v->capacidade + v->capacidade / 2 + 1;
-    if(nova_capacidade <= v->capacidade){
+    if((size_t)nova_capacidade > SIZE_MAX / sizeof(AABB)){
       return -1;
     }
     AABB *novos_dados = realloc(v->dados, (size_t)nova_capacidade * sizeof(AABB));
@@ -84,7 +87,9 @@ AABBTREE *aabb_vec_para_arvore(AABB_vec *v){
 
   // Aloca todos os nós necessários de uma única vez.
   // Uma árvore binária com N folhas tem no máximo 2N - 1 nós no total.
+  if(v->quantidade < 0 || v->quantidade > INT_MAX / 2){ return NULL; }
   int max_nos = 2 * v->quantidade - 1;
+  if((size_t)max_nos > SIZE_MAX / sizeof(AABBTREE)){ return NULL; }
   AABBTREE *arena = (AABBTREE *)malloc(max_nos * sizeof(AABBTREE));
 
   if(arena == NULL){

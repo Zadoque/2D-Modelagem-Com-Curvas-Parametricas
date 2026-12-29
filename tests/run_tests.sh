@@ -27,4 +27,4 @@ build_run test_slider src/slider.c
 build_run test_densidade src/densidade.c
 build_run test_contadores_interface src/pontos.c src/contadores_interface.c
 build_run test_benchmark_painel "${CURVAS[@]}" "${BSPLINE[@]}" "${OBB[@]}" "${GEOMETRIA[@]}" src/benchmark_resultados.c src/benchmark_painel.c src/densidade.c
-build_run test_alocacao src/pontos.c src/aabb.c src/vetor.c -Wl,--wrap=realloc
+build_run test_alocacao "${CURVAS[@]}" src/vetor.c -Wl,--wrap=realloc

@@ -21,6 +21,7 @@ typedef struct {
 
 // Funções relacionadas a Pontos
 void pontos_init(Pontos *v, size_t cap0);
+int pontos_reservar(Pontos *v, size_t capacidade);
 int pontos_push(Pontos *v, ponto p);
 void pontos_free(Pontos *v);
 /**

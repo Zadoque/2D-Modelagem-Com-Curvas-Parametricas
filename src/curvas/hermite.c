@@ -45,8 +45,8 @@ static ponto derivar(ponto p0, ponto p1, ponto p2, ponto p3, float t){
   return r;
 }
 static const CurvaCubicaOps OPS = {avaliar, derivar, pesos};
-void gerar_curva_hermite(ponto p0, ponto p1, ponto p2, ponto p3, Pontos *c, AABB *b, ponto *final){
-  gerar_segmento_curva_cubica(&OPS, p0, p1, p2, p3, c, b, final);
+int gerar_curva_hermite(ponto p0, ponto p1, ponto p2, ponto p3, Pontos *c, AABB *b, ponto *final){
+  return gerar_segmento_curva_cubica(&OPS, p0, p1, p2, p3, c, b, final);
 }
 ResultadoPicking picking_hermite(AABBTREE *a, Pontos *c, ponto m, float t, float d){
   return picking_curva_cubica(&OPS, a, c, m, t, d);

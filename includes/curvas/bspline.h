@@ -9,7 +9,7 @@ ponto calcular_ponto_bspline(ponto P0, ponto P1, ponto P2, ponto P3, float t);
 
 // ─── Geração da curva (subdivisão adaptativa) ────────────────────────────────
 
-void gerar_curva_bspline(ponto P0, ponto P1, ponto P2, ponto P3, Pontos *curva_resultado,
+int gerar_curva_bspline(ponto P0, ponto P1, ponto P2, ponto P3, Pontos *curva_resultado,
                          AABB *box, ponto *ponto_final);
 
 // ─── Picking ─────────────────────────────────────────────────────────────────

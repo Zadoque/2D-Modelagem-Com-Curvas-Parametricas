@@ -9,8 +9,10 @@
 #include <time.h>
 #include <float.h>
 #include <math.h>
+#include <limits.h>
+#include <stdint.h>
 
-typedef void (*Gerador)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
+typedef int (*Gerador)(ponto, ponto, ponto, ponto, Pontos *, AABB *, ponto *);
 
 void geometria_curvas_init(GeometriaCurvas *g){
   pontos_init(&g->vertices, 100);
@@ -30,7 +32,9 @@ static int reservar_faixa(GeometriaCurvas *g){
   if(g->quantidade_faixas < g->capacidade_faixas){
     return 0;
   }
+  if(g->capacidade_faixas > INT_MAX / 2){ return -1; }
   int capacidade = g->capacidade_faixas ? g->capacidade_faixas * 2 : 16;
+  if((size_t)capacidade > SIZE_MAX / sizeof(FaixaCurva)){ return -1; }
   FaixaCurva *novo = realloc(g->faixas, (size_t)capacidade * sizeof(*novo));
   if(!novo){
     return -1;
@@ -46,8 +50,8 @@ static int adicionar(GeometriaCurvas *g, Pontos *scratch, AABB_vec *boxes, const
   AABB box = {0};
   box.segmento_indice = inicio;
   ponto ponto_final = {{0.0f, 0.0f, 1.0f}};
-  gerar(c->data[inicio % n], c->data[(inicio + 1) % n], c->data[(inicio + 2) % n],
-        c->data[(inicio + 3) % n], scratch, &box, &ponto_final);
+  if(gerar(c->data[inicio % n], c->data[(inicio + 1) % n], c->data[(inicio + 2) % n],
+        c->data[(inicio + 3) % n], scratch, &box, &ponto_final)){ return -1; }
   if(isfinite(ponto_final.point[0]) && isfinite(ponto_final.point[1])){
     box.x_min = fminf(box.x_min, ponto_final.point[0]);
     box.y_min = fminf(box.y_min, ponto_final.point[1]);

@@ -29,7 +29,7 @@ void curva_subdivisao_iniciar_medicao(void);
 void curva_subdivisao_ajustar_orcamento(double milissegundos, size_t quantidade_segmentos);
 size_t curva_subdivisao_nos_ultima_medicao(void);
 
-void gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
+int gerar_segmento_curva_cubica(const CurvaCubicaOps *ops, ponto P0, ponto P1, ponto P2, ponto P3,
                                  Pontos *resultado, AABB *box, ponto *ponto_final);
 
 ResultadoPicking picking_curva_cubica(const CurvaCubicaOps *ops, AABBTREE *arvore,

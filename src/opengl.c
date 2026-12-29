@@ -27,7 +27,8 @@ static ponto centro;
 static int precisa_refazer_curva;
 static AABB_vec vetor_boxes;
 static AABBTREE *arvore_boxes;
-static GeometriaCurvas geometria_curva;
+static GeometriaCurvas geometria_curva, proxima_geometria;
+static AABB_vec proximas_caixas;
 static BSplineTopologia bspline_topologica;
 static OBBArvore arvore_obb;
 static int bspline_topologica_inicializada;
@@ -418,6 +419,8 @@ void finalizar_aplicacao(void){
   renderizacao_buffers_liberar(&buffers_renderizacao);
   aabb_tree_free(arvore_boxes);
   free(vetor_boxes.dados);
+  free(proximas_caixas.dados);
+  geometria_curvas_free(&proxima_geometria);
   geometria_curvas_free(&geometria_curva);
   if(bspline_topologica_inicializada){
     bspline_topologia_liberar(&bspline_topologica);
@@ -483,15 +486,15 @@ static int sincronizar_bspline_topologica(int fechado){
   if(!bspline_topologica_inicializada ||
      bspline_topologica.fechado != fechado ||
      bspline_topologica.quantidade_controles_base != g_clicks.quantidade_atual){
-    if(bspline_topologica_inicializada){
-      bspline_topologia_liberar(&bspline_topologica);
-    }
+    BSplineTopologia nova = {0};
     int resultado = fechado ?
-                        bspline_topologia_inicializar_uniforme_fechada(&bspline_topologica, &g_clicks, 3) :
-                        bspline_topologia_inicializar_uniforme_aberta(&bspline_topologica, &g_clicks, 3);
+                        bspline_topologia_inicializar_uniforme_fechada(&nova, &g_clicks, 3) :
+                        bspline_topologia_inicializar_uniforme_aberta(&nova, &g_clicks, 3);
     if(resultado != 0){
       return -1;
     }
+    bspline_topologia_liberar(&bspline_topologica);
+    bspline_topologica = nova;
     bspline_topologica_inicializada = 1;
     obb_arvore_liberar(&arvore_obb);
     return 0;
@@ -532,6 +535,7 @@ static int sincronizar_controles_da_bspline(void){
   if(!bspline_topologica_inicializada){
     return -1;
   }
+  if(pontos_reservar(&g_clicks, (size_t)bspline_topologica.quantidade_controles_base)){ return -1; }
   g_clicks.quantidade_atual = 0;
   for(int i = 0; i < bspline_topologica.quantidade_controles_base; i++){
     if(pontos_push(&g_clicks, bspline_topologica.controles.data[i]) != 0){
@@ -647,7 +651,8 @@ static int mutar_topologia_bspline(const float *nos, int quantidade, int remover
     selecao_curva.seg_curva = referencia.segmento_indice;
     selecao_curva.t_local = referencia.t_local;
   }
-  if(alterou && reconstruir_arvore_obb_bspline() != 0){
+  if(alterou && (pontos_reservar(&g_clicks, (size_t)bspline_topologica.quantidade_controles_base) ||
+                 reconstruir_arvore_obb_bspline() != 0)){
     snapshot_restaurar(&snapshot);
     snapshot_liberar(&snapshot);
     return -1;
@@ -657,55 +662,31 @@ static int mutar_topologia_bspline(const float *nos, int quantidade, int remover
 }
 
 static void normalizar_densidade_bspline(int preferir_remocao, int todos_os_spans){
-  float nos[256];
   if(estado_atual.curva != MODO_CURVA_BSPLINE ||
-     sincronizar_bspline_topologica(estado_atual.poligono == MODO_POLIGONO_FECHADO) != 0){
-    return;
-  }
-  int quantidade = 0;
+     sincronizar_bspline_topologica(estado_atual.poligono == MODO_POLIGONO_FECHADO)){ return; }
+  int capacidade = todos_os_spans ? bspline_topologica.quantidade_nos : 7;
+  float *nos = malloc((size_t)capacidade * sizeof(*nos));
+  if(!nos){ fprintf(stderr, "Sem memória para ajustar densidade.\n"); return; }
+  float limiar = obter_limiar_densidade();
+  int quantidade;
   if(todos_os_spans){
-    quantidade = preferir_remocao ? bspline_topologia_candidatos_remocao_todos(
-        &bspline_topologica, obter_limiar_densidade(), nos,
-        (int)(sizeof(nos) / sizeof(nos[0]))) :
-      bspline_topologia_candidatos_insercao_todos(
-        &bspline_topologica, obter_limiar_densidade(), nos,
-        (int)(sizeof(nos) / sizeof(nos[0])));
-    if(quantidade <= 0){
-      return;
-    }
-    if(mutar_topologia_bspline(nos, quantidade, preferir_remocao) >= 0){
-      sincronizar_controles_da_bspline();
-    }
-    return;
+    quantidade = preferir_remocao ?
+      bspline_topologia_candidatos_remocao_todos(&bspline_topologica, limiar, nos, capacidade) :
+      bspline_topologia_candidatos_insercao_todos(&bspline_topologica, limiar, nos, capacidade);
+  } else {
+    int ultimo = 0;
+    float a, b;
+    while(!bspline_topologia_obter_span(&bspline_topologica, ultimo, &a, &b, NULL)){ ultimo++; }
+    quantidade = preferir_remocao ?
+      bspline_topologia_candidatos_remocao(&bspline_topologica, ultimo-1, limiar, nos, capacidade) :
+      bspline_topologia_candidatos_insercao(&bspline_topologica, ultimo-1, limiar, nos, capacidade);
   }
-  int ultimo_span = 0;
-  float inicio, fim;
-  while(bspline_topologia_obter_span(&bspline_topologica, ultimo_span, &inicio, &fim, NULL) == 0){
-    ultimo_span++;
+  if(quantidade < 0 || (quantidade > 0 &&
+      (mutar_topologia_bspline(nos, quantidade, preferir_remocao) < 0 ||
+       sincronizar_controles_da_bspline()))){
+    fprintf(stderr, "Erro ao ajustar densidade.\n");
   }
-  int primeiro = ultimo_span - 1;
-  for(int central = primeiro; central < ultimo_span; central++){
-    float locais[7];
-    int locais_qtd = preferir_remocao ?
-        bspline_topologia_candidatos_remocao(&bspline_topologica, central,
-                                              obter_limiar_densidade(), locais, 7) :
-        bspline_topologia_candidatos_insercao(&bspline_topologica, central,
-                                               obter_limiar_densidade(), locais, 7);
-    for(int i = 0; i < locais_qtd; i++){
-      int repetido = 0;
-      for(int j = 0; j < quantidade; j++){
-        if(fabsf(nos[j] - locais[i]) <= 1e-6f){ repetido = 1; break; }
-      }
-      if(!repetido && quantidade < (int)(sizeof(nos) / sizeof(nos[0]))){
-        nos[quantidade++] = locais[i];
-      }
-    }
-  }
-  if(quantidade > 0){
-    if(mutar_topologia_bspline(nos, quantidade, preferir_remocao) >= 0){
-      sincronizar_controles_da_bspline();
-    }
-  }
+  free(nos);
 }
 
 static int atualizar_densidade_bspline_arrastada(void){
@@ -861,30 +842,34 @@ void gerar_curva_selecionada(){
   performance_iniciar_medicao();
   int fechado = estado_atual.poligono == MODO_POLIGONO_FECHADO;
   int resultado;
-  if(estado_atual.curva == MODO_CURVA_BSPLINE && sincronizar_bspline_topologica(fechado) == 0){
-    performance_definir_buffers(&g_clicks, &geometria_curva.vertices);
+  if(estado_atual.curva == MODO_CURVA_BSPLINE && g_clicks.quantidade_atual >= 4){
+    if(sincronizar_bspline_topologica(fechado)){ return; }
     performance_iniciar_geracao_topologica();
-    resultado = geometria_curvas_atualizar_bspline_topologica(&geometria_curva, &vetor_boxes,
+    resultado = geometria_curvas_atualizar_bspline_topologica(&proxima_geometria, &proximas_caixas,
                                                                &bspline_topologica);
-    performance_finalizar_geracao_topologica((size_t)geometria_curva.vertices.quantidade_atual);
-    if(arvore_obb.quantidade_folhas == 0 && reconstruir_arvore_obb_bspline() != 0){
-      fprintf(stderr, "Erro ao construir arvore OBB\n");
-    }
+    performance_finalizar_geracao_topologica((size_t)proxima_geometria.vertices.quantidade_atual);
+    if(!resultado && !arvore_obb.quantidade_folhas){ resultado = reconstruir_arvore_obb_bspline(); }
   } else {
     obb_arvore_liberar(&arvore_obb);
-    resultado = geometria_curvas_atualizar(&geometria_curva, &g_curva_atual, &vetor_boxes,
+    resultado = geometria_curvas_atualizar(&proxima_geometria, &g_curva_atual, &proximas_caixas,
                                             &g_clicks, estado_atual.curva, fechado);
   }
-  if(resultado != 0){
-    fprintf(stderr, "Erro ao atualizar geometria da curva\n");
+  AABBTREE *nova = resultado ? NULL : aabb_vec_para_arvore(&proximas_caixas);
+  if(resultado || (!nova && proximas_caixas.quantidade)){
+    fprintf(stderr, "Geometria incompleta. Mantendo o último traço válido.\n");
+    return;
   }
+  GeometriaCurvas anterior = geometria_curva;
+  geometria_curva = proxima_geometria;
+  proxima_geometria = anterior;
+  AABB_vec antigas = vetor_boxes;
+  vetor_boxes = proximas_caixas;
+  proximas_caixas = antigas;
+  aabb_tree_free(arvore_boxes);
+  arvore_boxes = nova;
   contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
   performance_definir_buffers(&g_clicks, &geometria_curva.vertices);
   renderizacao_buffers_atualizar(&buffers_renderizacao, &geometria_curva, &g_clicks);
-  /* A árvore AABB também pode ser exibida; portanto ela precisa acompanhar
-     a geometria, e não somente ser reconstruída no fim do picking. */
-  aabb_tree_free(arvore_boxes);
-  arvore_boxes = aabb_vec_para_arvore(&vetor_boxes);
   precisa_refazer_curva = 0;
 }
 void desenhar_aabbs(AABB_vec *v){
@@ -980,6 +965,7 @@ void desenhar_centro_poligono(){
 
 void desenhar_conteudo_principal(){
   gerar_curva_selecionada();
+  if(precisa_refazer_curva){ desenhar_curva_atual(); return; }
   if(mostrar_pontos_controle){
     glColor3f(1.0f, 0.0f, 0.0f);
     glPointSize(8.0f);
@@ -1163,7 +1149,7 @@ void processar_clique_desenho(int x, int y){
 
     break;
   case MODO_CRIAR_PONTO:
-    pontos_push(&g_clicks, mouse);
+    if(pontos_push(&g_clicks, mouse)){ return; }
     normalizar_densidade_bspline(0, 0);
     contadores_interface_atualizar(&estado_atual, &g_clicks, &geometria_curva.vertices);
     calcular_centro_medio(&centro, &g_clicks);
@@ -1180,6 +1166,8 @@ void processar_clique_desenho(int x, int y){
     }
     break;
   case MODO_SELECIONAR_CURVA:
+    gerar_curva_selecionada();
+    if(precisa_refazer_curva){ return; }
     switch(estado_atual.curva){
     case MODO_CURVA_BSPLINE: {
       ResultadoPicking resultado;
@@ -1365,22 +1353,22 @@ void verificar_clique_botao_generico(void *botao, TipoBotao tipo, int x, int y){
   if(x >= x_botao && x <= x_botao + largura_botao && y >= y_botao && y <= y_botao + altura_botao){
     switch(mudanca){
     case 0:
-      precisa_refazer_curva = (criacao_ou_selecao_ponto == estado_atual.criacao_ou_selecao) ? 0 : 1;
+      precisa_refazer_curva |= (criacao_ou_selecao_ponto == estado_atual.criacao_ou_selecao) ? 0 : 1;
       estado_atual.criacao_ou_selecao = criacao_ou_selecao_ponto;
       if(estado_atual.criacao_ou_selecao == MODO_CRIAR_PONTO){
         estado_atual.operacao = NENHUMA;
       }
       break;
     case 1:
-      precisa_refazer_curva = (poligono == estado_atual.poligono) ? 0 : 1;
+      precisa_refazer_curva |= (poligono == estado_atual.poligono) ? 0 : 1;
       estado_atual.poligono = poligono;
       break;
     case 2:
-      precisa_refazer_curva = (curva == estado_atual.curva) ? 0 : 1;
+      precisa_refazer_curva |= (curva == estado_atual.curva) ? 0 : 1;
       estado_atual.curva = curva;
       break;
     case 3:
-      precisa_refazer_curva = (operacao == estado_atual.operacao) ? 0 : 1;
+      precisa_refazer_curva |= (operacao == estado_atual.operacao) ? 0 : 1;
       estado_atual.operacao = operacao;
       break;
     }
@@ -1487,12 +1475,7 @@ void onMouse(int button, int state, int x, int y){
       if(finalizar_arrasto_menu()){
         return;
       }
-      /* A geometria fica atualizada durante o arrasto; a árvore, usada apenas
-         por picking, continua sendo reconstruída somente ao soltar o mouse. */
       gerar_curva_selecionada();
-      // Libera árvore anterior antes de recriar
-      aabb_tree_free(arvore_boxes);
-      arvore_boxes = aabb_vec_para_arvore(&vetor_boxes);
       if(selecao_ponto.selecionado){
         selecao_ponto.selecionado = 0;
         selecao_ponto.indice = 0;

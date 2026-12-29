@@ -351,7 +351,7 @@ int bspline_topologia_inicializar_uniforme_aberta(BSplineTopologia *spline,
     return -1;
   }
   *spline = (BSplineTopologia){0};
-  pontos_init(&spline->controles, (size_t)controles->quantidade_atual);
+  if(pontos_reservar(&spline->controles, (size_t)controles->quantidade_atual)){ return -1; }
   for(int i = 0; i < controles->quantidade_atual; i++){
     if(pontos_push(&spline->controles, controles->data[i]) != 0){
       bspline_topologia_liberar(spline);
@@ -381,7 +381,7 @@ int bspline_topologia_inicializar_uniforme_fechada(BSplineTopologia *spline,
     return -1;
   }
   *spline = (BSplineTopologia){0};
-  pontos_init(&spline->controles, (size_t)controles->quantidade_atual);
+  if(pontos_reservar(&spline->controles, (size_t)controles->quantidade_atual)){ return -1; }
   for(int i = 0; i < controles->quantidade_atual; i++){
     if(pontos_push(&spline->controles, controles->data[i]) != 0){
       bspline_topologia_liberar(spline);
@@ -420,7 +420,7 @@ int bspline_topologia_copiar(const BSplineTopologia *origem, BSplineTopologia *d
     return -1;
   }
   BSplineTopologia copia = {0};
-  pontos_init(&copia.controles, (size_t)origem->controles.quantidade_atual);
+  if(pontos_reservar(&copia.controles, (size_t)origem->controles.quantidade_atual)){ return -1; }
   if(!copia.controles.data){ return -1; }
   memcpy(copia.controles.data, origem->controles.data,
          (size_t)origem->controles.quantidade_atual * sizeof(*copia.controles.data));
