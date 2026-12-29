@@ -900,24 +900,10 @@ void desenhar_aabbs(AABB_vec *v){
 static void desenhar_aabbs_renderizados(const GeometriaCurvas *geometria){
   if(!geometria || !geometria->faixas){ return; }
   for(int faixa = 0; faixa < geometria->quantidade_faixas; faixa++){
-    FaixaCurva intervalo = geometria->faixas[faixa];
-    if(intervalo.quantidade <= 0 || intervalo.inicio < 0 ||
-       intervalo.inicio + intervalo.quantidade > geometria->vertices.quantidade_atual){
-      continue;
-    }
-    float x_min = FLT_MAX, y_min = FLT_MAX;
-    float x_max = -FLT_MAX, y_max = -FLT_MAX;
-    for(int i = intervalo.inicio; i < intervalo.inicio + intervalo.quantidade; i++){
-      ponto p = geometria->vertices.data[i];
-      x_min = fminf(x_min, p.point[0]);
-      y_min = fminf(y_min, p.point[1]);
-      x_max = fmaxf(x_max, p.point[0]);
-      y_max = fmaxf(y_max, p.point[1]);
-    }
-    x_min = fminf(x_min, intervalo.extremo_final.point[0]);
-    y_min = fminf(y_min, intervalo.extremo_final.point[1]);
-    x_max = fmaxf(x_max, intervalo.extremo_final.point[0]);
-    y_max = fmaxf(y_max, intervalo.extremo_final.point[1]);
+    AABB box;
+    if(geometria_aabb_visual(geometria, faixa, &box) != 0){ continue; }
+    float x_min = box.x_min, x_max = box.x_max;
+    float y_min = box.y_min, y_max = box.y_max;
     float t = geometria->quantidade_faixas > 1 ?
                   (float)faixa / (float)(geometria->quantidade_faixas - 1) : 0.0f;
     glColor3f(0.35f + 0.5f * t, 0.25f, 0.85f - 0.5f * t);

@@ -190,6 +190,8 @@ int geometria_curvas_atualizar_bspline_topologica(GeometriaCurvas *g, AABB_vec *
     FaixaCurva faixa = {.inicio = g->vertices.quantidade_atual, .quantidade = 0};
     ponto ponto_inicio = bspline_topologia_avaliar(spline, inicio);
     ponto ponto_fim = bspline_topologia_avaliar(spline, fim);
+    /* A junção pertence às duas faixas, mas ocupa um único vértice. */
+    if(ordinal > 0){ faixa.inicio--; }
     if(ordinal == 0 && pontos_push(&g->vertices, ponto_inicio) != 0){
       return -1;
     }
@@ -199,6 +201,28 @@ int geometria_curvas_atualizar_bspline_topologica(GeometriaCurvas *g, AABB_vec *
     faixa.quantidade = g->vertices.quantidade_atual - faixa.inicio;
     faixa.extremo_final = ponto_fim;
     g->faixas[g->quantidade_faixas++] = faixa;
+  }
+  if(g->fechado && g->quantidade_faixas){
+    /* GL_LINE_LOOP já fecha o traço. O extremo fica nos metadados. */
+    g->vertices.quantidade_atual--;
+    g->faixas[g->quantidade_faixas - 1].quantidade--;
+  }
+  return 0;
+}
+
+int geometria_aabb_visual(const GeometriaCurvas *g, int indice, AABB *box){
+  if(!g || !box || indice < 0 || indice >= g->quantidade_faixas){ return -1; }
+  FaixaCurva f = g->faixas[indice];
+  if(f.inicio < 0 || f.quantidade <= 0 ||
+     f.inicio > g->vertices.quantidade_atual - f.quantidade){ return -1; }
+  *box = (AABB){.segmento_indice = indice};
+  reset_box(box);
+  for(int i = 0; i <= f.quantidade; i++){
+    ponto p = i == f.quantidade ? f.extremo_final : g->vertices.data[f.inicio + i];
+    box->x_min = fminf(box->x_min, p.point[0]);
+    box->x_max = fmaxf(box->x_max, p.point[0]);
+    box->y_min = fminf(box->y_min, p.point[1]);
+    box->y_max = fmaxf(box->y_max, p.point[1]);
   }
   return 0;
 }

@@ -54,6 +54,27 @@ int main(void){
   assert(fabsf(resultado.t - 1.25f) < 0.05f);
   aabb_tree_free(arvore);
   bspline_topologia_liberar(&spline);
+  controles.quantidade_atual = 6;
+  for(int i = 0; i < 6; i++){ controles.data[i] = (ponto){{100*i,0,1}}; }
+  assert(!bspline_topologia_inicializar_uniforme_aberta(&spline, &controles, 3));
+  assert(!geometria_curvas_atualizar_bspline_topologica(&g, &boxes, &spline));
+  assert(g.vertices.quantidade_atual == 4 && g.quantidade_faixas == 3);
+  for(int i = 0; i < 3; i++){
+    AABB visual;
+    assert(!geometria_aabb_visual(&g, i, &visual));
+    assert(fabsf(visual.x_min - 100*(i+1)) < .001f);
+    assert(fabsf(visual.x_max - 100*(i+2)) < .001f);
+  }
+  bspline_topologia_liberar(&spline);
+  assert(!bspline_topologia_inicializar_uniforme_fechada(&spline, &controles, 3));
+  assert(!geometria_curvas_atualizar_bspline_topologica(&g, &boxes, &spline));
+  for(int i = 0; i < g.quantidade_faixas; i++){
+    AABB visual;
+    ponto uniao = g.faixas[i].extremo_final;
+    assert(!geometria_aabb_visual(&g, (i+1)%g.quantidade_faixas, &visual));
+    assert(uniao.point[0] >= visual.x_min && uniao.point[0] <= visual.x_max);
+  }
+  bspline_topologia_liberar(&spline);
   geometria_curvas_free(&g);
   free(boxes.dados);
   pontos_free(&scratch);
