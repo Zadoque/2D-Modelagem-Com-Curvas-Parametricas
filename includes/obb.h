@@ -51,7 +51,7 @@ typedef struct {
 void obb_arvore_init(OBBArvore *arvore);
 void obb_arvore_liberar(OBBArvore *arvore);
 /* Orientação calculada a partir de cinco pontos da curva; as extensões são
- * ajustadas com uma amostragem adicional da própria curva para conter o span. */
+ * ajustadas pelo fecho convexo dos controles Bézier locais. */
 int obb_bspline_elementar(const BSplineTopologia *spline, int segmento, OBB *resultado,
                           float *comprimento);
 int obb_arvore_construir_bspline(OBBArvore *arvore, const BSplineTopologia *spline);

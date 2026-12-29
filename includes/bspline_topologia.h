@@ -80,4 +80,6 @@ int inserir_nos_oslo(BSplineTopologia *spline, const float *nos, int quantidade)
 int remover_nos_lyche_morken(BSplineTopologia *spline, const float *nos, int quantidade,
                               float tolerancia);
 
+void bspline_bezier_local(const BSplineTopologia *s, float a, float b, ponto q[4]);
+int bspline_trecho_plano(const BSplineTopologia *s, float a, float b, float tolerancia);
 #endif

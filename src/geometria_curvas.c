@@ -74,7 +74,8 @@ static int amostrar_span_bspline(GeometriaCurvas *g, const BSplineTopologia *spl
                                  ponto fim, float u_inicio, float u_fim, unsigned profundidade){
   float u_meio = u_inicio + (u_fim - u_inicio) * 0.5f;
   ponto meio = bspline_topologia_avaliar(spline, u_meio);
-  if(profundidade >= 10 || calcula_dist_ponto_segmento(meio, inicio, fim) <= 0.1f){
+  if(profundidade >= 10 || u_meio == u_inicio || u_meio == u_fim ||
+     bspline_trecho_plano(spline, u_inicio, u_fim, 0.1f)){
     return pontos_push(&g->vertices, fim);
   }
   if(amostrar_span_bspline(g, spline, inicio, meio, u_inicio, u_meio, profundidade + 1) != 0){
