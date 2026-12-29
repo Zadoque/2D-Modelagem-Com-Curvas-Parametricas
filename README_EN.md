@@ -25,11 +25,15 @@ Choose **B-Spline**, open polygon and **Criar Ponto**. Add at least four
 controls. Enable **Caixas AABB** to see bounds of the rendered polyline.
 Adjacent ranges share a vertex. **Árvore AABB** shows the broader picking
 bounds. Use **Selecionar Curva** to drag the curve and adjust stiffness.
-The density control can change the knot vector. OBBs support contact checks.
+OBBs support contact checks. With at least four B-spline controls, hover over
+the density selector to preview the target count. Levels scale the base count
+by 1, 1.5, 2, 3 and 4, rounding halves up. Longer spans and turns receive
+priority. Run `make benchmark-densidade` to compare both methods without GL.
 
 Moving the density selector from 1 to 5 and back to 1 restores the original
-knots and controls if the curve was left untouched. Editing the curve
-invalidates that reference so that lowering density preserves your edits.
+knots and controls if the curve was left untouched. Changing controls, dragging the curve or
+switching closure sets the edited spline as the new 1× base. Dragging does
+not add controls.
 
 ## Implementation and limitations
 

@@ -6,7 +6,8 @@
 |---|---|---|
 | Inicialização | [main](src/main.c) | Argumentos, janela, callbacks do mouse, desenho e redimensionamento |
 | Interação | [opengl](src/opengl.c), [menu](src/menu.c) | Eventos e coordenadas de tela → comandos e apresentação |
-| Controles da interface | [slider](src/slider.c), [densidade](src/densidade.c), [contadores](src/contadores_interface.c) | Posição, limiar, número de controles e vértices |
+| Refinamento | [planejador](src/refinamento_adaptativo.c) | Prioridade por comprimento e giro, corte na metade do arco |
+| Controles da interface | [slider](src/slider.c), [densidade](src/densidade.c), [contadores](src/contadores_interface.c) | Meta, posição, número de controles e vértices |
 | Edição | [edicao_bspline](src/edicao_bspline.c) | Seleção e alvo → topologia, controles e OBBs sincronizados |
 | Bases | [Bézier](src/curvas/bezier.c), [Hermite](src/curvas/hermite.c), [Catmull–Rom](src/curvas/catmullrom.c), [B-spline](src/curvas/bspline.c) | Quatro controles, parâmetro e pesos |
 | Cúbicas | [curva_generica](src/curvas/curva_generica.c), [utils](src/curvas/utils.c) | Avaliadores → subdivisão, AABBs, seleção e arrasto |

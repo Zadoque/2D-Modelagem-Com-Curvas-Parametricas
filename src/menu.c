@@ -4,7 +4,7 @@
 #include <stdio.h>
 EstadoAplicacao estado_atual = {
     MODO_CRIAR_PONTO, MODO_POLIGONO_ABERTO, MODO_CURVA_HERMITE, NENHUMA, "0", "0", 0, 0,
-    0.0f, 0, 230.0f, 0, 0};
+    0.0f, 0, 0, 0};
 
 int menu_largura = 200;
 static float menu_escala_fonte = 0.1f;
@@ -28,14 +28,6 @@ static int slider_visivel(void){
 
 float obter_rigidez_movimento(void){
   return estado_atual.rigidez_movimento;
-}
-
-float obter_limiar_densidade(void){
-  return estado_atual.limiar_distancia_controles;
-}
-
-unsigned obter_revisao_densidade(void){
-  return estado_atual.revisao_densidade;
 }
 
 void atualizar_dimensoes_menu(){
@@ -132,7 +124,7 @@ void atualizar_dimensoes_menu(){
   seletor_densidade.posicao_hover = -1;
 
   botao_anti_autointerferencia.x = margem;
-  botao_anti_autointerferencia.y = seletor_densidade.y + seletor_densidade.altura + espacamento;
+  botao_anti_autointerferencia.y = seletor_densidade.y + seletor_densidade.altura + 8 + (int)(121 * info_escala_fonte);
   botao_anti_autointerferencia.largura = largura_botao;
   botao_anti_autointerferencia.altura = altura_botao;
   botao_anti_autointerferencia.destacado = 0;
@@ -140,7 +132,7 @@ void atualizar_dimensoes_menu(){
 
   // === BOTÕES DE POLÍGONO (Grupo 2) ===
   int y_inicio_grupo2 = botao_anti_autointerferencia.y + botao_anti_autointerferencia.altura +
-                         altura_janela * 0.03;
+                         espacamento;
 
   strcpy(botoes.botoes2[0].texto, "Poligono Aberto");
   botoes.botoes2[0].x = margem;
@@ -394,9 +386,16 @@ void desenhar_botoes_menu(){
     }
   }
 
+  int nivel = seletor_densidade.posicao_hover >= 0 ?
+              seletor_densidade.posicao_hover : estado_atual.posicao_densidade;
+  int alvo = densidade_meta(estado_atual.base_controles, nivel);
+  char texto_densidade[48] = "Densidade indisponivel";
+  if(estado_atual.curva == MODO_CURVA_BSPLINE && alvo >= 4){
+    snprintf(texto_densidade, sizeof texto_densidade, "Densidade %s (%d)", densidade_rotulo(nivel), alvo);
+  }
   desenhar_texto((float)seletor_densidade.x,
                    (float)(seletor_densidade.y + seletor_densidade.altura + 5), menu_fonte_stroke,
-                   "Densidade de controle", info_escala_fonte);
+                   texto_densidade, info_escala_fonte);
     glColor3f(0.25f, 0.25f, 0.25f);
     glBegin(GL_QUADS);
     glVertex2f(seletor_densidade.x, seletor_densidade.y);

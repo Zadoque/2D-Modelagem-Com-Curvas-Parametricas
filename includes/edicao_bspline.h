@@ -19,12 +19,9 @@ typedef struct {
   BSplineTopologia bspline_topologica;
   /* Referência anterior ao refinamento pelo seletor, válida até editar a forma. */
   BSplineTopologia base_densidade;
-  int posicao_base;
   OBBArvore arvore_obb;
   int bspline_topologica_inicializada;
   int selecao_bspline_topologica;
-  unsigned revisao_densidade_selecionada;
-  float limiar_densidade_selecionado;
   int modo_anti_autointerferencia;
 } EditorBSpline;
 

@@ -15,11 +15,17 @@ Catmull–Rom e B-splines cúbicas abertas ou periódicas.
 
 ### Densidade de controle
 
-As cinco posições usam distâncias de 230, 210, 190, 170 e 150 unidades.
-Ao ir da posição 1 para a 5 e voltar à 1 sem editar a B-spline, o editor
-recupera os controles e os nós originais. Duas posições podem ter a mesma
-contagem se os intervalos que precisam de refinamento forem os mesmos.
-Depois de uma edição, a prioridade é preservar a nova forma.
+Com pelo menos quatro controles na B-spline, passe o cursor sobre cada
+posição para ver a quantidade prevista. As opções são **1×, 1,5×, 2×, 3× e
+4×**. Com oito controles, você obtém 8, 12, 16, 24 e 32. Meio controle é
+arredondado para cima. O editor prioriza trechos longos e mudanças de direção.
+
+Sem editar a curva, voltar a 1× recupera exatamente os controles e nós
+originais. Um arrasto aceito, uma edição dos controles ou uma mudança de
+fechamento estabelece uma nova base de 1× com a quantidade atual.
+O arrasto não insere novos controles automaticamente.
+
+Compare os métodos com `make benchmark-densidade` sem precisar de OpenGL.
 
 ## Dependências
 

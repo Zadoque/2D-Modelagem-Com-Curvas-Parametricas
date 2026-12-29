@@ -133,6 +133,7 @@ void initGL(){
   glLineWidth(2.0f);
 
   // Inicializar estrutura para curva
+  editor.selecao_curva.seg_curva = -1;
   pontos_init(&editor.controles, 20);
   pontos_init(&g_curva_atual, 100);
   pontos_init(&controles_shear_iniciais, 20);
@@ -610,8 +611,6 @@ void processar_clique_desenho(int x, int y){
         editor.selecao_curva.t = resultado.t;
         editor.selecao_curva.u_global = referencia.u_global;
         editor.selecao_curva.t_local = referencia.t_local;
-        editor.revisao_densidade_selecionada = obter_revisao_densidade();
-        editor.limiar_densidade_selecionado = obter_limiar_densidade();
         editor.selecao_curva.curva_selecionada = MODO_CURVA_BSPLINE;
       }
       break;
@@ -812,6 +811,7 @@ int processar_clique_menu(int x, int y){
   if(densidade_contem(&seletor_densidade, x, y)){
     int posicao =
         densidade_posicao_por_x(x, seletor_densidade.x, seletor_densidade.largura);
+    if(estado_atual.curva != MODO_CURVA_BSPLINE || editor.controles.quantidade_atual < 4){ return 1; }
     if(posicao != estado_atual.posicao_densidade){
       if(editor_selecionar_densidade(&editor, posicao)){
         fprintf(stderr, "Erro ao ajustar densidade.\n");

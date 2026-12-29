@@ -24,3 +24,14 @@ representa uma operação instantânea.
 
 Compare tempos por operação com os mesmos parâmetros. A medição de geração
 isolada não permite concluir o FPS da aplicação completa.
+
+## Comparação de densidade
+
+Execute `make benchmark-densidade` sem OpenGL. Cada linha usa uma cópia da
+mesma base de oito controles, aberta ou fechada. O nível 1 é a referência.
+Nos demais níveis, compara-se uma passagem por distância (210, 190, 170
+e 150 unidades) com a meta adaptativa. O tempo inclui cópia, planejamento
+e inserção. Uma execução isolada serve como diagnóstico, sem estimar a
+latência média. A medição exclui o desenho e a verificação de 1.001 posições
+no domínio original. O comando falha se o desvio amostrado exceder 0,001
+unidade ou se a contagem adaptativa divergir da meta.

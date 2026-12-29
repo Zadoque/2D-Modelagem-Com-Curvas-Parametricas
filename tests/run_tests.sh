@@ -20,7 +20,8 @@ build_run() {
 build_run test_distancia src/pontos.c
 build_run test_aabb src/pontos.c src/aabb.c src/curvas/utils.c
 build_run test_obb src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
-build_run test_editor src/edicao_bspline.c src/densidade.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
+build_run test_refinamento src/refinamento_adaptativo.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}"
+build_run test_editor src/refinamento_adaptativo.c src/edicao_bspline.c src/densidade.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
 build_run test_curvas "${CURVAS[@]}"
 build_run test_bspline_topologia src/pontos.c src/aabb.c src/curvas/utils.c src/densidade.c "${BSPLINE[@]}"
 build_run test_picking "${CURVAS[@]}"

@@ -53,3 +53,12 @@ install: $(TARGET)
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/curvas-parametricas-2d
+
+.PHONY: benchmark-densidade
+benchmark-densidade:
+	@mkdir -p bin
+	@$(CC) $(CPPFLAGS) $(filter-out -MMD -MP,$(CFLAGS)) tests/benchmark_densidade.c \
+		src/pontos.c src/curvas/utils.c src/bspline_topologia.c src/bspline_topologia_picking.c \
+		src/bspline_topologia_candidatos.c src/densidade.c src/refinamento_adaptativo.c \
+		-lm -o bin/benchmark-densidade
+	@./bin/benchmark-densidade

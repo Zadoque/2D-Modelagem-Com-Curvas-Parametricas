@@ -1,10 +1,19 @@
 # Testes e regressões
 
-Execute `make test` na raiz com Bash, GCC e GNU ld. Os 15 executáveis não
+Execute `make test` na raiz com Bash, GCC e GNU ld. Os 16 executáveis não
 precisam de OpenGL. O executor cria um diretório temporário por execução,
 compila com avisos tratados como erros e para na primeira falha.
 O teste de alocação força erros de realocação. A mensagem de erro é esperada
 se o teste terminar em OK e o comando retornar zero.
+
+## Densidade
+
+`test_refinamento` verifica a metade do arco com velocidade variável,
+um trecho de comprimento zero, a prioridade de uma volta e a estabilidade
+dos cortes. `test_editor` alterna entre os cinco níveis em curvas abertas
+e fechadas. Para conferir o menu, crie oito controles e percorra os níveis
+nos dois sentidos. Confira 8, 12, 16, 24, 32, 24, 16, 12, 8. Em 2×, mova
+um controle. A nova base deve indicar 1× com 16 controles.
 
 ## Diagnóstico integrado
 

@@ -34,23 +34,44 @@ profundidade a 10 e usa 0,1 unidade. A confirmação de contatos usa até 14
 níveis e um quarto da tolerância recebida. Os limites de profundidade e
 precisão podem encerrar o refinamento antes da tolerância desejada.
 
+## Densidade adaptativa
+
+O [planejador](../src/refinamento_adaptativo.c) aproxima cada intervalo
+com 32 segmentos. Soma os comprimentos e os ângulos absolutos entre
+segmentos consecutivos de comprimento positivo. Isso evita que as duas
+voltas de uma curva em S se cancelem. Para comprimento local L e giro G
+em radianos, a prioridade é
+
+```text
+0,6 × L / comprimento_total + 0,4 × G / max(giro_total, π)
+```
+
+Os totais vêm da base. O piso de π reduz o efeito do ruído nas retas.
+Se a curva inteira tem comprimento zero, usa-se a largura paramétrica.
+Uma fila de prioridade escolhe o maior valor e desempata pelo menor
+parâmetro inicial. O corte interpola a metade do arco acumulado e usa o
+meio paramétrico se o arco for nulo. Só os dois filhos precisam de novas
+medidas. As posições mais densas reutilizam a mesma sequência inicial de
+cortes. A aproximação do arco afeta a distribuição, enquanto a inserção
+de nós preserva a curva até a precisão numérica.
+
 ## Topologia e proteção
 
 O seletor guarda uma cópia da topologia antes da primeira troca de posição.
 Cada nível é calculado a partir dessa mesma referência. Voltar ao nível inicial
 copia os nós e controles guardados, sem resolver outro sistema numérico.
 Uma edição dos controles, um arrasto aceito ou uma mudança de fechamento
-invalida a referência. O editor prepara a nova topologia, remapeia a seleção
+estabelece a nova base de 1×. O editor prepara a nova topologia, remapeia a seleção
 e constrói a árvore antes de publicar a posição do seletor.
 
-Na redução periódica sem referência anterior mais simples, o gerador de
+Na API de redução periódica por distância, o gerador de
 candidatos inverte localmente a inserção de cada nó simples e verifica
 se os dois lados reproduzem o controle central. O lote preserva pelo menos
 quatro controles e ainda passa pela verificação de forma da reconstrução.
 
 A inserção aberta processa os nós em ordem. A remoção aberta pode aceitar
 parte do lote. Na periódica, cada pedido de remoção precisa encontrar uma
-ocorrência distinta após normalização. A reconstrução periódica resolve um
+ocorrência distinta após normalização. A inserção periódica com nós simples calcula cada controle pela forma polar da cúbica nos três nós seguintes, inclusive na costura. Para remoção ou nós repetidos, a reconstrução periódica resolve um
 sistema denso e compara posições em uma grade. Essa verificação amostral
 não certifica o erro máximo contínuo.
 
