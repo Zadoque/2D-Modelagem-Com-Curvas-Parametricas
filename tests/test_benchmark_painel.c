@@ -30,6 +30,20 @@ int main(void){
   assert(resultado.amostras == 1);
   assert(benchmark_painel_amostra_cpu(&configuracao, 2, BENCH_PICKING, &amostra, &resultado) == 0);
   assert(resultado.amostras == 2);
+  configuracao.anti_autointerferencia = 0;
+  assert(!benchmark_painel_amostra_cpu(&configuracao, 2, BENCH_AUTOINTERFERENCIA, &amostra, &resultado));
+  assert(resultado.amostras == 2);
+  configuracao.anti_autointerferencia = 1;
+  assert(!benchmark_painel_amostra_cpu(&configuracao, 2, BENCH_AUTOINTERFERENCIA, &amostra, &resultado));
+  assert(resultado.amostras == 3);
+  for(int i = 0; i < 4; i++){
+    Pontos c = {0};
+    GeometriaCurvas g = {0};
+    assert(!benchmark_cena_desenho(i, 10, &amostra, &c, &g));
+    assert(c.quantidade_atual == 10 && g.quantidade_faixas == (i == 3 ? 3 : 7));
+    pontos_free(&c);
+    geometria_curvas_free(&g);
+  }
   puts("test_benchmark_painel: OK");
   return 0;
 }

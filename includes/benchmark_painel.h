@@ -2,6 +2,11 @@
 #define BENCHMARK_PAINEL_H
 
 #include <stdint.h>
+#include "geometria_curvas.h"
+
+/* Saídas zeradas na entrada, liberadas pelo chamador. */
+int benchmark_cena_desenho(int curva, int quantidade, uint32_t *semente,
+                            Pontos *c, GeometriaCurvas *g);
 
 typedef enum {
   BENCH_GERACAO = 1 << 0,

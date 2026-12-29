@@ -7,6 +7,7 @@
 #include "curvas/catmullrom.h"
 #include "curvas/hermite.h"
 #include "obb.h"
+#include "densidade.h"
 #include "bspline_topologia.h"
 
 #include <float.h>
@@ -20,12 +21,6 @@ static double agora_ms_benchmark(void){
   return (double)tempo.tv_sec * 1000.0 + (double)tempo.tv_nsec / 1e6;
 }
 
-static float limiar_densidade_benchmark(int posicao){
-  static const float limiares[] = {230.0f, 210.0f, 190.0f, 170.0f, 150.0f};
-  if(posicao < 0){ posicao = 0; }
-  if(posicao > 4){ posicao = 4; }
-  return limiares[posicao];
-}
 
 static int controles_aleatorios(Pontos *controles, int quantidade, uint32_t *aleatorio){
   if(quantidade < 4){ quantidade = 4; }
@@ -182,130 +177,113 @@ static int arrastar_bspline_discreto_com_checada(BSplineTopologia *spline, float
   return 0;
 }
 
-int benchmark_painel_amostra_cpu(const ConfiguracaoBenchmark *configuracao, int curva,
-                                 TipoBenchmark tipo, uint32_t *aleatorio,
-                                 ResultadoBenchmarkPainel *resultado){
-  if(!configuracao || !aleatorio || !resultado || curva < MODO_CURVA_HERMITE ||
-     curva > MODO_CURVA_BEZIER || tipo == BENCH_DESENHO){
-    return -1;
+static int gerar_cena(int curva, Pontos *c, GeometriaCurvas *g, AABB_vec *caixas,
+                      BSplineTopologia *s){
+  if(curva == MODO_CURVA_BSPLINE){
+    if(bspline_topologia_inicializar_uniforme_aberta(s,c,3)){ return -1; }
+    return geometria_curvas_atualizar_bspline_topologica(g,caixas,s);
   }
-  Pontos controles, scratch;
-  GeometriaCurvas geometria;
-  AABB_vec caixas;
-  if(controles_aleatorios(&controles, configuracao->quantidade_controles, aleatorio) != 0){
-    return -1;
-  }
-  pontos_init(&scratch, 64);
-  geometria_curvas_init(&geometria);
-  aabb_vec_init(&caixas, 16);
-  int fechado = 0;
+  Pontos scratch = {0};
+  int rc = geometria_curvas_atualizar(g,&scratch,caixas,c,(Curva)curva,0);
+  pontos_free(&scratch);
+  return rc;
+}
+
+int benchmark_cena_desenho(int curva, int quantidade, uint32_t *semente,
+                            Pontos *c, GeometriaCurvas *g){
+  BSplineTopologia s = {0};
+  AABB_vec caixas = {0};
+  if(controles_aleatorios(c,quantidade,semente)){ return -1; }
+  int rc = gerar_cena(curva,c,g,&caixas,&s);
+  bspline_topologia_liberar(&s);
+  free(caixas.dados);
+  return rc;
+}
+
+static int medir(const ConfiguracaoBenchmark *cfg, int curva, TipoBenchmark tipo,
+                 uint32_t *rng, ResultadoBenchmarkPainel *r, Pontos *c,
+                 GeometriaCurvas *g, AABB_vec *caixas, BSplineTopologia *s){
   double inicio = agora_ms_benchmark();
-  if(tipo == BENCH_GERACAO){
-    (void)geometria_curvas_atualizar(&geometria, &scratch, &caixas, &controles, (Curva)curva,
-                                      fechado);
-  } else {
-    (void)geometria_curvas_atualizar(&geometria, &scratch, &caixas, &controles, (Curva)curva,
-                                      fechado);
-    AABBTREE *arvore = aabb_vec_para_arvore(&caixas);
-    ponto alvo = {{benchmark_aleatorio_intervalo(aleatorio, -400.0f, 400.0f),
-                   benchmark_aleatorio_intervalo(aleatorio, -400.0f, 400.0f), 1.0f}};
-    inicio = agora_ms_benchmark();
+  if(tipo == BENCH_GERACAO || tipo == BENCH_PICKING){
+    if(gerar_cena(curva,c,g,caixas,s)){ return -1; }
     if(tipo == BENCH_PICKING){
-      (void)fazer_picking(curva, arvore, &controles, alvo);
-    } else if(tipo == BENCH_ARRASTO){
-      if(curva == MODO_CURVA_BSPLINE){
-        BSplineTopologia spline;
-        if(bspline_topologia_inicializar_uniforme_aberta(&spline, &controles, 3) != 0){
-          aabb_tree_free(arvore); free(caixas.dados); geometria_curvas_free(&geometria);
-          pontos_free(&scratch); pontos_free(&controles); return -1;
-        }
-        int segmentos = spline.controles.quantidade_atual - 3;
-        int segmento = (int)(benchmark_proximo_aleatorio(aleatorio) % (uint32_t)segmentos);
-        float inicio_u, fim_u;
-        (void)bspline_topologia_obter_span(&spline, segmento, &inicio_u, &fim_u, NULL);
-        float t = benchmark_aleatorio_intervalo(aleatorio, 0.0f, 1.0f);
-        alvo = bspline_topologia_avaliar(&spline, inicio_u + (fim_u - inicio_u) * t);
-        ponto origem = alvo;
-        alvo = destino_no_raio(origem, aleatorio, configuracao->raio_arrasto);
-        inicio = agora_ms_benchmark();
-        EstatisticasArrastoBSpline estatisticas;
-        int remover = configuracao->posicao_densidade < 2;
-        (void)arrastar_bspline_discreto(
-            &spline, inicio_u + (fim_u - inicio_u) * t, origem, alvo, configuracao->rigidez,
-            &segmento, limiar_densidade_benchmark(configuracao->posicao_densidade), remover,
-            &estatisticas);
-        double arrasto_ms = agora_ms_benchmark() - inicio;
-        resultado->insercoes += estatisticas.insercoes;
-        resultado->remocoes += estatisticas.remocoes;
-        resultado->soma_insercao_ms += estatisticas.tempo_insercao_ms;
-        resultado->soma_remocao_ms += estatisticas.tempo_remocao_ms;
-        bspline_topologia_liberar(&spline);
-        benchmark_resultado_adicionar(resultado, arrasto_ms);
-        aabb_tree_free(arvore); free(caixas.dados); geometria_curvas_free(&geometria);
-        pontos_free(&scratch); pontos_free(&controles); return 0;
-      }
-      int segmentos = controles.quantidade_atual - 3;
-      int segmento = (int)(benchmark_proximo_aleatorio(aleatorio) % (uint32_t)segmentos);
-      float t = benchmark_aleatorio_intervalo(aleatorio, 0.0f, 1.0f);
-      alvo = avaliar_segmento(curva, &controles, segmento, t);
-      ponto origem = alvo;
-      alvo = destino_no_raio(origem, aleatorio, configuracao->raio_arrasto);
+      AABBTREE *arvore = aabb_vec_para_arvore(caixas);
+      if(!arvore){ return -1; }
+      ponto alvo = {{benchmark_aleatorio_intervalo(rng,-400,400),
+                     benchmark_aleatorio_intervalo(rng,-400,400),1}};
       inicio = agora_ms_benchmark();
-      (void)arrastar_curva_discreto(curva, &controles, segmento, t, origem, alvo,
-                                     configuracao->rigidez);
-    } else if(tipo == BENCH_AUTOINTERFERENCIA && curva == MODO_CURVA_BSPLINE){
-      BSplineTopologia spline;
-      OBBArvore obbs;
-      obb_arvore_init(&obbs);
-      if(bspline_topologia_inicializar_uniforme_aberta(&spline, &controles, 3) == 0){
-        (void)obb_arvore_construir_bspline(&obbs, &spline);
-        int segmento = (int)(benchmark_proximo_aleatorio(aleatorio) % (uint32_t)(spline.controles.quantidade_atual - 3));
-        float t = benchmark_aleatorio_intervalo(aleatorio, 0.0f, 1.0f);
-        float inicio_u, fim_u;
-        (void)bspline_topologia_obter_span(&spline, segmento, &inicio_u, &fim_u, NULL);
-        ponto ponto_curva = bspline_topologia_avaliar(&spline, inicio_u + (fim_u - inicio_u) * t);
-        ponto destino = destino_no_raio(ponto_curva, aleatorio, configuracao->raio_arrasto);
-        BSplineTopologia sem = {0}, com = {0};
-        (void)bspline_topologia_copiar(&spline, &sem);
-        (void)bspline_topologia_copiar(&spline, &com);
-        double sem_inicio = agora_ms_benchmark();
-        (void)arrastar_bspline_discreto_simples(
-            &sem, inicio_u + (fim_u - inicio_u) * t, ponto_curva, destino,
-            configuracao->rigidez);
-        double sem_ms = agora_ms_benchmark() - sem_inicio;
-        double com_inicio = agora_ms_benchmark();
-        (void)arrastar_bspline_discreto_com_checada(
-            &com, inicio_u + (fim_u - inicio_u) * t, ponto_curva, destino,
-            configuracao->rigidez, &obbs);
-        double com_ms = agora_ms_benchmark() - com_inicio;
-        benchmark_resultado_adicionar(resultado, fmax(0.0, com_ms - sem_ms));
-        bspline_topologia_liberar(&sem);
-        bspline_topologia_liberar(&com);
-        obb_arvore_liberar(&obbs);
-        bspline_topologia_liberar(&spline);
-        free(caixas.dados);
-        geometria_curvas_free(&geometria);
-        pontos_free(&scratch);
-        pontos_free(&controles);
-        return 0;
+      if(curva == MODO_CURVA_BSPLINE){
+        (void)bspline_topologia_picking_arvore(s,arvore,alvo,5);
+      } else {
+        (void)fazer_picking(curva,arvore,c,alvo);
       }
-      obb_arvore_liberar(&obbs);
-    }
-    if(tipo == BENCH_AUTOINTERFERENCIA){
-      /* A métrica de overhead existe apenas para B-spline. */
+      double ms = agora_ms_benchmark() - inicio;
       aabb_tree_free(arvore);
-      free(caixas.dados);
-      geometria_curvas_free(&geometria);
-      pontos_free(&scratch);
-      pontos_free(&controles);
+      benchmark_resultado_adicionar(r,ms);
       return 0;
     }
-    aabb_tree_free(arvore);
+  } else {
+    int passo = curva == MODO_CURVA_BEZIER ? 3 : 1;
+    int total = 1 + (c->quantidade_atual - 4) / passo;
+    int segmento = (int)(benchmark_proximo_aleatorio(rng) % (unsigned)total) * passo;
+    float t = benchmark_aleatorio_intervalo(rng,0,1), u = segmento + t;
+    ponto origem = avaliar_segmento(curva,c,segmento,t);
+    ponto destino = destino_no_raio(origem,rng,cfg->raio_arrasto);
+    if(curva == MODO_CURVA_BSPLINE && bspline_topologia_inicializar_uniforme_aberta(s,c,3)){
+      return -1;
+    }
+    inicio = agora_ms_benchmark();
+    if(tipo == BENCH_AUTOINTERFERENCIA){
+      BSplineTopologia copia = {0};
+      OBBArvore obbs;
+      obb_arvore_init(&obbs);
+      if(bspline_topologia_copiar(s,&copia)){ return -1; }
+      inicio = agora_ms_benchmark();
+      int rc = arrastar_bspline_discreto_simples(&copia,u,origem,destino,cfg->rigidez);
+      double simples = agora_ms_benchmark() - inicio;
+      inicio = agora_ms_benchmark();
+      if(!rc){ rc = arrastar_bspline_discreto_com_checada(s,u,origem,destino,cfg->rigidez,&obbs); }
+      double delta = agora_ms_benchmark() - inicio - simples;
+      obb_arvore_liberar(&obbs);
+      bspline_topologia_liberar(&copia);
+      if(rc){ return -1; }
+      benchmark_resultado_adicionar(r,fmax(0,delta));
+      return 0;
+    }
+    if(curva == MODO_CURVA_BSPLINE){
+      EstatisticasArrastoBSpline e;
+      if(arrastar_bspline_discreto(s,u,origem,destino,cfg->rigidez,&segmento,
+          densidade_limiar_por_posicao(cfg->posicao_densidade),cfg->posicao_densidade < 2,&e)){
+        return -1;
+      }
+      r->insercoes += e.insercoes;
+      r->remocoes += e.remocoes;
+      r->soma_insercao_ms += e.tempo_insercao_ms;
+      r->soma_remocao_ms += e.tempo_remocao_ms;
+    } else {
+      arrastar_curva_discreto(curva,c,segmento,t,origem,destino,cfg->rigidez);
+    }
   }
-  benchmark_resultado_adicionar(resultado, agora_ms_benchmark() - inicio);
-  free(caixas.dados);
-  geometria_curvas_free(&geometria);
-  pontos_free(&scratch);
-  pontos_free(&controles);
+  benchmark_resultado_adicionar(r,agora_ms_benchmark()-inicio);
   return 0;
+}
+
+int benchmark_painel_amostra_cpu(const ConfiguracaoBenchmark *cfg, int curva,
+                                 TipoBenchmark tipo, uint32_t *rng, ResultadoBenchmarkPainel *r){
+  if(!cfg || !rng || !r || curva < 0 || curva >= BENCH_CURVAS ||
+     (tipo != BENCH_PICKING && tipo != BENCH_GERACAO && tipo != BENCH_ARRASTO &&
+      tipo != BENCH_AUTOINTERFERENCIA)){ return -1; }
+  if(tipo == BENCH_AUTOINTERFERENCIA &&
+     (curva != MODO_CURVA_BSPLINE || !cfg->anti_autointerferencia)){ return 0; }
+  Pontos c = {0};
+  GeometriaCurvas g = {0};
+  AABB_vec caixas = {0};
+  BSplineTopologia s = {0};
+  if(controles_aleatorios(&c,cfg->quantidade_controles,rng)){ return -1; }
+  int rc = medir(cfg,curva,tipo,rng,r,&c,&g,&caixas,&s);
+  bspline_topologia_liberar(&s);
+  free(caixas.dados);
+  geometria_curvas_free(&g);
+  pontos_free(&c);
+  return rc;
 }
