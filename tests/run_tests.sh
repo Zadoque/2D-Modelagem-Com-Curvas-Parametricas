@@ -2,22 +2,25 @@
 set -euo pipefail
 
 CC=${CC:-gcc}
+TEMP_TESTES=$(mktemp -d)
+trap 'rm -rf "$TEMP_TESTES"' EXIT
 CFLAGS=(-std=c99 -Wall -Wextra -Wpedantic -Werror -Iincludes)
 CURVAS=(src/pontos.c src/aabb.c src/curvas/utils.c src/curvas/curva_generica.c src/curvas/bezier.c src/curvas/bspline.c src/curvas/hermite.c src/curvas/catmullrom.c)
-BSPLINE=(src/bspline_topologia.c src/bspline_topologia_candidatos.c)
+BSPLINE=(src/bspline_topologia.c src/bspline_topologia_picking.c src/bspline_topologia_candidatos.c)
 GEOMETRIA=(src/geometria_curvas.c)
-OBB=(src/obb.c)
+OBB=(src/obb.c src/obb_contatos.c)
 
 build_run() {
   local nome=$1
   shift
-  "$CC" "${CFLAGS[@]}" "tests/$nome.c" "$@" -lm -o "/tmp/$nome"
-  "/tmp/$nome"
+  "$CC" "${CFLAGS[@]}" "tests/$nome.c" "$@" -lm -o "$TEMP_TESTES/$nome"
+  "$TEMP_TESTES/$nome"
 }
 
 build_run test_distancia src/pontos.c
 build_run test_aabb src/pontos.c src/aabb.c src/curvas/utils.c
 build_run test_obb src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
+build_run test_editor src/edicao_bspline.c src/pontos.c src/curvas/utils.c "${BSPLINE[@]}" "${OBB[@]}"
 build_run test_curvas "${CURVAS[@]}"
 build_run test_bspline_topologia src/pontos.c src/aabb.c src/curvas/utils.c src/densidade.c "${BSPLINE[@]}"
 build_run test_picking "${CURVAS[@]}"
