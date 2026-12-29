@@ -195,6 +195,35 @@ int main(void){
   bspline_topologia_liberar(&spline);
   pontos_free(&cruzada);
   verificar_lacada_entre_spans_adjacentes();
+  Pontos caso;
+  pontos_init(&caso, 9);
+  for(int i = 0; i < 9; i++){ assert(!pontos_push(&caso, p(50*i,20*(i%2)))); }
+  assert(!bspline_topologia_inicializar_uniforme_aberta(&spline, &caso, 3));
+  assert(!obb_arvore_construir_bspline(&arvore, &spline));
+  for(int i = 0; i < 9; i++){ spline.controles.data[i].point[1] += 200; }
+  int todos[] = {0,1,2,3,4,5};
+  assert(!obb_arvore_refit_bspline(&arvore, &spline, todos, 6));
+  for(int i = 0; i <= 600; i++){
+    assert(dentro(&arvore.nos[arvore.raiz].caixa, bspline_topologia_avaliar(&spline,i*.01f)));
+  }
+  bspline_topologia_liberar(&spline);
+  caso.quantidade_atual = 4;
+  caso.data[0] = p(0,0); caso.data[1] = p(100,0);
+  caso.data[2] = p(100,100); caso.data[3] = p(0,100);
+  assert(!bspline_topologia_inicializar_uniforme_fechada(&spline, &caso, 3));
+  assert(!obb_arvore_construir_bspline(&arvore, &spline));
+  int vizinhos[] = {1,2,3,0,1,2,3};
+  assert(!obb_bspline_autointerseccoes_locais(&arvore,&spline,vizinhos,7,.05f,NULL,0));
+  bspline_topologia_liberar(&spline);
+  caso.data[0] = p(184,-171); caso.data[1] = p(-8,39);
+  caso.data[2] = p(-8,-39); caso.data[3] = p(184,171);
+  assert(!bspline_topologia_inicializar_uniforme_aberta(&spline, &caso, 3));
+  assert(!obb_arvore_construir_bspline(&arvore, &spline));
+  assert(obb_bspline_autointerseccoes(&arvore,&spline,.01f,NULL,0) > 0);
+  assert(obb_bspline_autointerseccoes_locais(&arvore,&spline,todos,1,.01f,NULL,0) > 0);
+  bspline_topologia_liberar(&spline);
+  obb_arvore_liberar(&arvore);
+  pontos_free(&caso);
   puts("test_obb: OK");
   return 0;
 }
